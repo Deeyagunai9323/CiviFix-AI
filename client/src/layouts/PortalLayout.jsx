@@ -1,0 +1,36 @@
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { ShieldCheck, Home, Camera, Mic, ClipboardList, Bell, UserRound, MapPin, Users, CheckCircle2, Clock3, Building2, BarChart3, LogOut, Menu, X, MessageSquare } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import Footer from "../components/common/Footer";
+import BackNav from "../components/common/BackNav";
+import Avatar from "../components/common/Avatar";
+export const portalMenus = {
+  citizen: [["dashboard", "Overview", Home], ["complaints", "My Complaints", ClipboardList], ["report", "Report Issue", Camera], ["voice", "Voice Grievance", Mic], ["notifications", "Notifications", Bell], ["authority", "Authority Panel", Building2], ["contact", "Contact & Help", MessageSquare], ["profile", "My Profile", UserRound]],
+  admin: [["dashboard", "Overview", Home], ["complaints", "Manage Complaints", ClipboardList], ["workers", "Workers & Assignments", Users], ["map", "Live Issue Map", MapPin], ["notifications", "Notifications", Bell], ["profile", "My Profile", UserRound]],
+  officer: [["dashboard", "Overview", Home], ["admins", "Manage Admins", Users], ["complaints", "Complaint Monitoring", ClipboardList], ["approvals", "Review Evidence", CheckCircle2], ["escalations", "Escalated Issues", Clock3], ["map", "City Map", MapPin], ["analytics", "Performance Analytics", BarChart3], ["notifications", "Notifications", Bell], ["profile", "My Profile", UserRound]],
+};
+export default function PortalLayout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [location.pathname]);
+  useEffect(() => { if (!open) return; const close = e => { if (e.key === "Escape") setOpen(false); }; document.addEventListener("keydown", close); return () => document.removeEventListener("keydown", close); }, [open]);
+  const role = user.role;
+  const label = role[0].toUpperCase() + role.slice(1);
+  const current = portalMenus[role].find(([path]) => location.pathname.endsWith(`/${path}`))?.[1] ?? "Workspace";
+  function signOut() { logout(); navigate("/login", { replace: true }); }
+  return <div className="cf-portal">
+    {open && <button type="button" className="cf-overlay" aria-label="Close sidebar" onClick={() => setOpen(false)} />}
+    <aside id="cf-sidebar" className={`cf-sidebar ${open ? "is-open" : ""}`}>
+      <div className="cf-sidebar-brand"><Link className="cf-brand" to="/"><ShieldCheck size={28}/> CiviFix <b>AI</b></Link><button className="cf-icon-button cf-sidebar-close" aria-label="Close sidebar" onClick={() => setOpen(false)}><X /></button></div>
+      <div className="cf-user-card"><Avatar user={user}/><div><strong>{user.fullName}</strong><small>{label} workspace</small></div></div>
+      <span className="cf-nav-label">WORKSPACE</span><nav aria-label={`${label} navigation`}>{portalMenus[role].map(([path, title, Icon]) => <NavLink key={path} to={`/${role}/${path}`} onClick={() => setOpen(false)} className={({isActive}) => `cf-side-link ${isActive ? "active" : ""}`}><Icon size={19} />{title}</NavLink>)}</nav>
+      <button className="cf-side-link cf-logout" onClick={signOut}><LogOut size={19}/>Logout</button>
+    </aside>
+    <div className="cf-portal-main"><header className="cf-topbar"><div className="cf-topbar-title"><button className="cf-icon-button cf-sidebar-toggle" aria-label="Open sidebar" aria-controls="cf-sidebar" aria-expanded={open} onClick={() => setOpen(!open)}><Menu /></button><div><small>{label} portal</small><strong>{current}</strong></div></div><div className="cf-topbar-actions"><Link className="cf-icon-button" to={`/${role}/notifications`} aria-label="Notifications"><Bell size={21}/></Link><Link className="cf-avatar-link" to={`/${role}/profile`} aria-label="My profile"><Avatar user={user}/></Link></div></header>
+      <main className="cf-portal-content">{location.pathname !== `/${role}/dashboard` && <BackNav fallback={`/${role}/dashboard`} section={current}/>}<div className="cf-portal-page cf-page-enter" key={location.key}><Outlet /></div></main><Footer compact />
+    </div>
+  </div>;
+}
