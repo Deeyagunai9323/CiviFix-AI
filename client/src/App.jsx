@@ -21,11 +21,24 @@ import {
   TreePine,
   Route,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "./context/AuthContext";
+import { dashboardPath } from "./services/authService";
+import Footer from "./components/common/Footer";
 function App() {
     const navigate = useNavigate();
+  const { user } = useAuth();
   const [mobileMenu, setMobileMenu] = useState(false);
+  const landingRef=useRef(null);
+  useEffect(()=>{
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{
+      if(entry.isIntersecting){entry.target.classList.add('cf-revealed');observer.unobserve(entry.target);}
+    }),{threshold:.12});
+    landingRef.current?.querySelectorAll('main > section:not(.hero-section) .section-heading, .process-card, .issue-card, .voice-content, .voice-visual, .about-card, .cta-container').forEach(el=>observer.observe(el));
+    return ()=>observer.disconnect();
+  },[]);
 
 
   const scrollToSection = (id) => {
@@ -33,7 +46,7 @@ function App() {
     document
       .getElementById(id)
       ?.scrollIntoView({
-        behavior: "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       });
 
     setMobileMenu(false);
@@ -42,7 +55,7 @@ function App() {
 
   return (
 
-    <div className="civifix-app">
+    <div className="civifix-app" ref={landingRef}>
 
       {/* =====================================================
           NAVBAR
@@ -108,16 +121,16 @@ function App() {
 
            <button
   className="login-button"
-  onClick={() => navigate("/login")}
+  onClick={() => navigate(user ? dashboardPath(user.role) : "/login")}
 >
-  Login
+  {user ? "Dashboard" : "Sign in"}
 </button>
 
             <button
               className="register-button"
-              onClick={() => navigate("/register")}
+              onClick={() => navigate(user ? dashboardPath(user.role) : "/register")}
             >
-              Get Started
+              {user ? "Open workspace" : "Create account"}
               <ArrowRight size={16} />
             </button>
 
@@ -128,6 +141,8 @@ function App() {
 
           <button
             className="mobile-menu-button"
+            aria-label={mobileMenu ? "Close navigation" : "Open navigation"}
+            aria-expanded={mobileMenu}
             onClick={() => setMobileMenu(!mobileMenu)}
           >
 
@@ -163,11 +178,13 @@ function App() {
               About
             </button>
 
+            <button className="cf-mobile-signin" onClick={() => navigate(user ? dashboardPath(user.role) : "/login")}>{user ? "Dashboard" : "Sign in"}</button>
+
             <button
               className="mobile-get-started"
-              onClick={() => alert("Registration page coming next")}
+              onClick={() => navigate(user ? dashboardPath(user.role) : "/register")}
             >
-              Get Started
+              {user ? "Open workspace" : "Create account"}
             </button>
 
           </div>
@@ -234,7 +251,7 @@ function App() {
 
                 <button
                   className="primary-button"
-                  onClick={() => alert("Report Issue page coming next")}
+                  onClick={() => navigate("/citizen/report")}
                 >
 
                   Report an Issue
@@ -242,18 +259,7 @@ function App() {
                   <ArrowRight size={18} />
 
                 </button>
-
-
-                <button
-                  className="secondary-button"
-                  onClick={() => alert("Complaint tracking coming next")}
-                >
-
-                  Track Complaint
-
-                  <ChevronRight size={18} />
-
-                </button>
+                {!user && <button className="secondary-button cf-hero-signup" onClick={()=>navigate('/register')}>Create an account <ArrowRight size={17}/></button>}
 
               </div>
 
@@ -308,7 +314,7 @@ function App() {
                   <div>
 
                     <span className="mini-label">
-                      CIVIC OVERVIEW
+                      CIVIC SERVICES OVERVIEW
                     </span>
 
                     <h3>
@@ -319,7 +325,7 @@ function App() {
 
                   <div className="live-indicator">
                     <span />
-                    Live
+                    Illustrative map
                   </div>
 
                 </div>
@@ -378,11 +384,11 @@ function App() {
                   <div>
 
                     <strong>
-                      1,248
+                      Photo
                     </strong>
 
                     <span>
-                      Reports
+                      Reporting
                     </span>
 
                   </div>
@@ -391,11 +397,11 @@ function App() {
                   <div>
 
                     <strong>
-                      892
+                      Voice
                     </strong>
 
                     <span>
-                      Resolved
+                      Grievances
                     </span>
 
                   </div>
@@ -404,11 +410,11 @@ function App() {
                   <div>
 
                     <strong>
-                      71%
+                      GPS
                     </strong>
 
                     <span>
-                      Resolution
+                      Location
                     </span>
 
                   </div>
@@ -429,11 +435,11 @@ function App() {
                 <div>
 
                   <strong>
-                    Issue Resolved
+                    Resolution updates
                   </strong>
 
                   <span>
-                    Streetlight • PCMC
+                    Citizen notification
                   </span>
 
                 </div>
@@ -448,11 +454,11 @@ function App() {
                 <div>
 
                   <strong>
-                    AI Detected
+                    AI-assisted reporting
                   </strong>
 
                   <span>
-                    High Priority Pothole
+                    Severity and priority
                   </span>
 
                 </div>
@@ -477,11 +483,11 @@ function App() {
             <div className="stat">
 
               <strong>
-                1,200+
+                3
               </strong>
 
               <span>
-                Issues Reported
+                Planned voice languages
               </span>
 
             </div>
@@ -490,11 +496,11 @@ function App() {
             <div className="stat">
 
               <strong>
-                890+
+                2
               </strong>
 
               <span>
-                Issues Resolved
+                Planned reporting methods
               </span>
 
             </div>
@@ -507,7 +513,7 @@ function App() {
               </strong>
 
               <span>
-                Civic Departments
+                Planned Civic Departments
               </span>
 
             </div>
@@ -520,7 +526,7 @@ function App() {
               </strong>
 
               <span>
-                Citizen Access
+                Planned Citizen Access
               </span>
 
             </div>
@@ -752,7 +758,7 @@ function App() {
 
               <button
                 className="voice-button"
-                onClick={() => alert("Voice grievance feature coming next")}
+                onClick={() => navigate("/citizen/voice")}
               >
 
                 <Mic size={18} />
@@ -995,7 +1001,7 @@ function App() {
 
             <button
               className="cta-button"
-              onClick={() => alert("Report Issue page coming next")}
+              onClick={() => navigate("/citizen/report")}
             >
 
               Report a Civic Issue
@@ -1015,141 +1021,7 @@ function App() {
           FOOTER
       ===================================================== */}
 
-      <footer className="footer">
-
-        <div className="footer-main">
-
-          <div className="footer-brand">
-
-            <div className="footer-logo">
-
-              <div className="brand-logo">
-                <MapPin size={21} />
-              </div>
-
-              <div>
-
-                <strong>
-                  CiviFix <span>AI</span>
-                </strong>
-
-                <small>
-                  Smart Civic Services
-                </small>
-
-              </div>
-
-            </div>
-
-
-            <p>
-
-              An AI-powered civic grievance platform
-              designed to connect citizens with the
-              right municipal departments.
-
-            </p>
-
-
-            <div className="footer-location">
-
-              <MapPin size={16} />
-
-              Pune / Pimpri-Chinchwad,
-              Maharashtra
-
-            </div>
-
-          </div>
-
-
-          <div className="footer-column">
-
-            <h4>
-              Platform
-            </h4>
-
-            <button onClick={() => scrollToSection("home")}>
-              Home
-            </button>
-
-            <button onClick={() => scrollToSection("how-it-works")}>
-              How It Works
-            </button>
-
-            <button onClick={() => scrollToSection("issues")}>
-              Civic Issues
-            </button>
-
-            <button onClick={() => scrollToSection("about")}>
-              About CiviFix
-            </button>
-
-          </div>
-
-
-          <div className="footer-column">
-
-            <h4>
-              Citizen Services
-            </h4>
-
-            <button onClick={() => alert("Coming next")}>
-              Report Issue
-            </button>
-
-            <button onClick={() => alert("Coming next")}>
-              Track Complaint
-            </button>
-
-            <button onClick={() => alert("Coming next")}>
-              Voice Grievance
-            </button>
-
-            <button onClick={() => alert("Coming next")}>
-              My Complaints
-            </button>
-
-          </div>
-
-
-          <div className="footer-column">
-
-            <h4>
-              Project
-            </h4>
-
-            <p>
-              AI-Based Civic Issue Detection,
-              Prioritization & Resolution System
-            </p>
-
-            <div className="academic-badge">
-
-              <Smartphone size={15} />
-
-              Academic Project • 2026
-
-            </div>
-
-          </div>
-
-        </div>
-
-
-        <div className="footer-bottom">
-
-          <span>
-            © 2026 CiviFix AI. All rights reserved.
-          </span>
-
-          <span>
-            Built for smarter and more responsive cities.
-          </span>
-
-        </div>
-
-      </footer>
+      <Footer />
 
     </div>
 

@@ -1,82 +1,29 @@
-import {
-  createContext,
-  useContext,
-  useState,
-} from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { getCurrentUser, loginUser, logoutUser, registerUser, updateProfile, changePassword } from "../services/authService";
+import { KEYS } from "../services/storageService";
 
-const AuthContext = createContext();
-
-
-export const AuthProvider = ({ children }) => {
-
-  const [user, setUser] = useState(
-    JSON.parse(
-      localStorage.getItem("civifix_user")
-    ) || null
-  );
-
-
-  const [token, setToken] = useState(
-    localStorage.getItem("civifix_token")
-  );
-
-
-  const login = (data) => {
-
-    localStorage.setItem(
-      "civifix_token",
-      data.token
-    );
-
-    localStorage.setItem(
-      "civifix_user",
-      JSON.stringify(data.user)
-    );
-
-    setToken(data.token);
-
-    setUser(data.user);
-  };
-
-
-  const logout = () => {
-
-    localStorage.removeItem(
-      "civifix_token"
-    );
-
-    localStorage.removeItem(
-      "civifix_user"
-    );
-
-    setToken(null);
-
-    setUser(null);
-  };
-
-
-  return (
-
-    <AuthContext.Provider
-      value={{
-        user,
-        token,
-        login,
-        logout,
-        isAuthenticated: !!token,
-      }}
-    >
-
-      {children}
-
-    </AuthContext.Provider>
-
-  );
-};
-
-
-export const useAuth = () => {
-
-  return useContext(AuthContext);
-
-};
+const AuthContext = createContext(null);
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(() => getCurrentUser());
+  useEffect(() => {
+    function sync(event) {
+      if (event.key === KEYS.session || event.key === KEYS.users || event.key === KEYS.settings || event.key === null) setUser(getCurrentUser());
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  async function login(credentials) {
+    const account = await loginUser(credentials);
+    setUser(account);
+    return account;
+  }
+  async function register(details) { return registerUser(details); }
+  function logout() { logoutUser(); setUser(null); }
+  function saveProfile(details) { const updated = updateProfile(details); setUser(updated); return updated; }
+  return <AuthContext.Provider value={{ user, login, register, logout, saveProfile, changePassword, isAuthenticated: Boolean(user) }}>{children}</AuthContext.Provider>;
+}
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) throw new Error("useAuth must be used inside AuthProvider");
+  return context;
+}
