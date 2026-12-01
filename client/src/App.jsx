@@ -487,7 +487,7 @@ function App() {
               </strong>
 
               <span>
-                Planned voice languages
+                Voice language options
               </span>
 
             </div>
@@ -500,7 +500,7 @@ function App() {
               </strong>
 
               <span>
-                Planned reporting methods
+                Reporting methods
               </span>
 
             </div>
@@ -513,7 +513,7 @@ function App() {
               </strong>
 
               <span>
-                Planned Civic Departments
+                Civic departments
               </span>
 
             </div>
@@ -526,7 +526,7 @@ function App() {
               </strong>
 
               <span>
-                Planned Citizen Access
+                Citizen access
               </span>
 
             </div>

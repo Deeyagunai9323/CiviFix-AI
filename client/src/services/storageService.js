@@ -18,6 +18,7 @@ export function readStorage(key, fallback = null) {
 export function writeStorage(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); }
   catch { throw new Error("Browser storage is unavailable or full. Please enable storage or free some space."); }
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("civifix:storage", { detail: { key } }));
   return value;
 }
 export function removeStorage(key) {

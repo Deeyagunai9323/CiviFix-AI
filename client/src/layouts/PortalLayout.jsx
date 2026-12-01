@@ -4,6 +4,7 @@ import { ShieldCheck, Home, Camera, Mic, ClipboardList, Bell, UserRound, MapPin,
 import { useAuth } from "../context/AuthContext";
 import Footer from "../components/common/Footer";
 import BackNav from "../components/common/BackNav";
+import { notificationsFor, readNotifications } from '../services/complaintService.js';
 import Avatar from "../components/common/Avatar";
 export const portalMenus = {
   citizen: [["dashboard", "Overview", Home], ["complaints", "My Complaints", ClipboardList], ["report", "Report Issue", Camera], ["voice", "Voice Grievance", Mic], ["notifications", "Notifications", Bell], ["authority", "Authority Panel", Building2], ["contact", "Contact & Help", MessageSquare], ["profile", "My Profile", UserRound]],
@@ -15,11 +16,14 @@ export default function PortalLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const [, refresh] = useState(0);
+  useEffect(() => { const sync = e => { const key=e.detail?.key ?? e.key; if (!key || key === "civifix_complaints" || key === "civifix_notifications") refresh(n=>n+1); }; window.addEventListener("storage",sync); window.addEventListener("civifix:storage",sync); return () => { window.removeEventListener("storage",sync); window.removeEventListener("civifix:storage",sync); }; }, []);
   useEffect(() => { setOpen(false); }, [location.pathname]);
   useEffect(() => { if (!open) return; const close = e => { if (e.key === "Escape") setOpen(false); }; document.addEventListener("keydown", close); return () => document.removeEventListener("keydown", close); }, [open]);
   const role = user.role;
+  const unread = notificationsFor(user).filter(n => !readNotifications(user).includes(n.id)).length;
   const label = role[0].toUpperCase() + role.slice(1);
-  const current = portalMenus[role].find(([path]) => location.pathname.endsWith(`/${path}`))?.[1] ?? "Workspace";
+  const current = portalMenus[role].find(([path]) => location.pathname.endsWith(`/${path}`))?.[1] ?? (location.pathname.includes("/complaints/") ? "Complaint details" : "Workspace");
   function signOut() { logout(); navigate("/login", { replace: true }); }
   return <div className="cf-portal">
     {open && <button type="button" className="cf-overlay" aria-label="Close sidebar" onClick={() => setOpen(false)} />}
@@ -29,7 +33,7 @@ export default function PortalLayout() {
       <span className="cf-nav-label">WORKSPACE</span><nav aria-label={`${label} navigation`}>{portalMenus[role].map(([path, title, Icon]) => <NavLink key={path} to={`/${role}/${path}`} onClick={() => setOpen(false)} className={({isActive}) => `cf-side-link ${isActive ? "active" : ""}`}><Icon size={19} />{title}</NavLink>)}</nav>
       <button className="cf-side-link cf-logout" onClick={signOut}><LogOut size={19}/>Logout</button>
     </aside>
-    <div className="cf-portal-main"><header className="cf-topbar"><div className="cf-topbar-title"><button className="cf-icon-button cf-sidebar-toggle" aria-label="Open sidebar" aria-controls="cf-sidebar" aria-expanded={open} onClick={() => setOpen(!open)}><Menu /></button><div><small>{label} portal</small><strong>{current}</strong></div></div><div className="cf-topbar-actions"><Link className="cf-icon-button" to={`/${role}/notifications`} aria-label="Notifications"><Bell size={21}/></Link><Link className="cf-avatar-link" to={`/${role}/profile`} aria-label="My profile"><Avatar user={user}/></Link></div></header>
+    <div className="cf-portal-main"><header className="cf-topbar"><div className="cf-topbar-title"><button className="cf-icon-button cf-sidebar-toggle" aria-label="Open sidebar" aria-controls="cf-sidebar" aria-expanded={open} onClick={() => setOpen(!open)}><Menu /></button><div><small>{label} portal</small><strong>{current}</strong></div></div><div className="cf-topbar-actions"><Link className="cf-icon-button" to={`/${role}/notifications`} aria-label={`Notifications (${unread} unread)`}><Bell size={21}/>{unread>0&&<span className="c2-unread-count">{unread>99?"99+":unread}</span>}</Link><Link className="cf-avatar-link" to={`/${role}/profile`} aria-label="My profile"><Avatar user={user}/></Link></div></header>
       <main className="cf-portal-content">{location.pathname !== `/${role}/dashboard` && <BackNav fallback={`/${role}/dashboard`} section={current}/>}<div className="cf-portal-page cf-page-enter" key={location.key}><Outlet /></div></main><Footer compact />
     </div>
   </div>;
