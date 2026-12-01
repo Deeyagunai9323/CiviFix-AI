@@ -1,0 +1,150 @@
+/* Public pages only: no selectors target the role dashboards or landing page. */
+.cf-site.civic-public {
+  --cf-blue: #226a6d;
+  --cf-navy: #123b40;
+  --cf-ink: #203b3d;
+  --cf-muted: #536966;
+  --cf-bg: #faf8f3;
+  --cf-border: #dce4db;
+  --cf-shadow: 0 12px 38px #2445380d;
+  --public-sage: #e8eee2;
+  --public-accent: #a74d34;
+  background: var(--cf-bg);
+}
+.civic-public .cf-navbar { background: #faf8f3f5; backdrop-filter: blur(14px); border-color: #e0e5db; }
+.civic-public .cf-navbar-inner { max-width: 1440px; min-height: 76px; padding: 12px clamp(16px, 5vw, 64px); }
+.civic-public .civic-public-brand { gap: 10px; }
+.civic-public-logo { width: 43px; height: 43px; border-radius: 13px; display: grid; place-items: center; background: #226a6d; flex: none; }
+.civic-public .civic-public-logo svg { color: white; }
+.civic-public-brand strong { display: block; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -.035em; line-height: 1.2; }
+.civic-public-brand small { display: block; text-transform: uppercase; letter-spacing: .10em; font-size: 9px; font-weight: 600; color: #536966; margin-top: 3px; }
+.civic-public .cf-public-nav { gap: clamp(13px, 2vw, 25px); }
+.civic-public .cf-public-nav > a { position: relative; font-size: .9rem; font-weight: 600; }
+.civic-public .cf-public-nav > a:not(.cf-button):not(.cf-nav-signin)::after { content: ''; position: absolute; bottom: -8px; left: 0; right: 0; height: 2px; background: #528278; transform: scaleX(0); transition: transform .2s ease; }
+.civic-public .cf-public-nav > a:hover::after, .civic-public .cf-public-nav > a.active::after { transform: scaleX(1); }
+.civic-public .cf-nav-signin { color: #123b40 !important; border-color: #a8bdb4; border-radius: 10px; }
+.civic-public .cf-nav-signin:hover { background: #e8eee2; }
+.civic-public .cf-button { background: #226a6d; color: white !important; box-shadow: none; }
+.civic-public .cf-button:hover:not(:disabled) { background: #19595c; box-shadow: 0 6px 16px #226a6d18; }
+.civic-public .cf-icon-button:hover { background: #e9eee5; }
+.civic-public a:focus-visible, .civic-public button:focus-visible, .civic-public input:focus-visible { outline: 3px solid #73a295; outline-offset: 3px; }
+.civic-public .cf-public-main { padding: clamp(20px, 3vw, 42px) clamp(14px, 4vw, 40px) clamp(36px, 5vw, 65px); }
+.civic-public .cf-public-frame { width: 100%; max-width: 1120px; }
+.civic-public .cf-public-frame > .cf-back-nav { margin: 0 0 17px; }
+.civic-public .cf-back-button { background: #fffdf9; border-color: #dce4db; color: #345649; border-radius: 10px; }
+.civic-public .cf-back-button:hover { background: #e8eee2; color: #123b40; }
+.civic-public .cf-public-page { min-width: 0; }
+/* Auth workspace: editorial story panel and clean form. */
+.civic-public .civic-auth-card { display: grid; grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); width: 100%; max-width: 1120px; margin: 0 auto; border: 1px solid #dce4db; border-radius: 22px; box-shadow: 0 16px 48px #2445380c; overflow: hidden; background: #fffefa; align-items: stretch; }
+.civic-public .civic-auth-intro { position: relative; display: flex; flex-direction: column; justify-content: flex-start; gap: 0; min-width: 0; padding: 0; background: #e8eee2; color: #123b40; overflow: hidden; isolation: isolate; }
+.civic-public .civic-auth-intro::after { display: none; }
+.civic-auth-story { padding: clamp(27px, 3.6vw, 47px) clamp(24px, 3.6vw, 47px) 16px; position: relative; z-index: 1; }
+.civic-auth-location { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #345649; padding: 6px 11px; background: #f8faf5; border: 1px solid #d7e2d1; border-radius: 99px; margin-bottom: 29px; max-width: 100%; }
+.civic-public .civic-auth-story .cf-eyebrow { color: #52766a; font-size: 11px; letter-spacing: .13em; }
+.civic-public .civic-auth-story h1 { color: #123b40; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: clamp(32px, 3.3vw, 46px); line-height: 1.15; font-weight: 700; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: normal; margin: 10px 0 14px; }
+.civic-public .civic-auth-story p { color: #48625b; font-size: 15px; line-height: 1.7; max-width: 34ch; }
+.civic-auth-benefits { display: grid; gap: 11px; margin-top: 24px; }
+.civic-auth-benefits span { display: flex; align-items: center; gap: 9px; color: #345649; font-size: 13px; font-weight: 600; }
+.civic-auth-benefits svg { color: #527e68; flex-shrink: 0; }
+.civic-auth-art { position: relative; flex: 1; min-height: 185px; margin-top: 8px; overflow: hidden; }
+.civic-auth-art img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% center; mask-image: linear-gradient(to bottom, transparent 0%, #000 26%, #000 85%, transparent 100%); -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 26%, #000 85%, transparent 100%); }
+.civic-auth-thanks { color: #345649; font-size: 12px; letter-spacing: .015em; font-weight: 600; text-align: center; padding: 12px 14px 17px; }
+.civic-public .civic-auth-card .cf-auth-panel { display: flex; flex-direction: column; justify-content: center; gap: 17px; padding: clamp(24px, 4vw, 49px); background: #fffefa; min-width: 0; }
+.civic-auth-heading { display: grid; gap: 8px; }
+.civic-public .civic-auth-heading .cf-eyebrow { color: #52766a; font-size: 11px; letter-spacing: .13em; }
+.civic-public .civic-auth-heading h2 { color: #123b40; font-size: clamp(26px, 2.5vw, 36px); font-weight: 700; line-height: 1.2; letter-spacing: -.035em; overflow-wrap: normal; }
+.civic-public .civic-auth-heading p { color: #536966; font-size: 14px; line-height: 1.6; }
+.civic-public .civic-auth-form { display: flex; gap: 13px; margin: 2px 0 0; min-width: 0; }
+.civic-public .civic-auth-form label { font-weight: 600; color: #203b3d; font-size: 13px; gap: 6px; }
+.civic-auth-login .civic-auth-input { margin-top: -7px; }
+.civic-auth-input { position: relative; min-width: 0; display: flex; align-items: center; }
+.civic-auth-input > svg { position: absolute; left: 13px; color: #719086; pointer-events: none; }
+.civic-public .civic-auth-form input:not([type=file]) { min-height: 48px; width: 100%; background: #fff; border: 1px solid #cbd9d1; border-radius: 10px; padding: 10px 13px; font-size: 16px; line-height: 1.4; color: #203b3d; transition: border-color .18s ease, box-shadow .18s ease; }
+.civic-public .civic-auth-form input::placeholder { color: #758480; font-size: 14px; }
+.civic-public .civic-auth-form .civic-auth-input > svg + input { padding-left: 42px; }
+.civic-public .civic-auth-form .civic-auth-password input { padding-right: 49px; }
+.civic-auth-password .cf-icon-button { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); min-height: 42px; min-width: 42px; color: #42645c !important; }
+.civic-public .civic-auth-form input:focus { border-color: #68988b; outline: none; box-shadow: 0 0 0 3px #226a6d1a; }
+.civic-public .cf-auth-help { margin: 0 0 3px; font-size: 13px; }
+.civic-public .civic-auth-submit { min-height: 49px; background: #226a6d; font-size: 14px; border-radius: 11px; }
+.civic-public .civic-auth-submit svg { transition: transform .2s ease; }
+.civic-public .civic-auth-submit:hover svg { transform: translateX(3px); }
+.civic-auth-switch { text-align: center; color: #536966; font-size: 13px; }
+.civic-auth-switch a, .civic-public .cf-auth-help a { font-weight: 700; color: #226a6d; }
+.civic-auth-switch a:hover, .civic-public .cf-auth-help a:hover { text-decoration: underline; }
+.civic-auth-disclosure { display: flex; gap: 9px; align-items: flex-start; background: #f2f4ec; border: 1px solid #e3e9dc; border-radius: 10px; padding: 11px 12px; color: #536966; font-size: 12px; line-height: 1.6; }
+.civic-auth-disclosure svg { color: #52766a; flex: none; margin-top: 2px; }
+.civic-auth-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.civic-auth-wide { grid-column: 1 / -1; }
+.civic-auth-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.civic-auth-fields label small { font-weight: 400; color: #536966; margin-left: 4px; }
+.civic-public .civic-auth-register .cf-auth-panel { gap: 13px; padding-block: clamp(24px, 3vw, 38px); }
+.civic-public .civic-auth-register .cf-photo-picker { margin: 0; padding: 10px 12px; border: 1px solid #e1e8de; border-radius: 13px; background: #f8faf5; gap: 12px; }
+.civic-public .cf-photo-picker .cf-avatar { width: 61px; height: 61px; background: #dce9d7; color: #345649 !important; font-size: 23px; }
+.civic-public .cf-photo-picker .cf-secondary-button { background: #fffefa; color: #226a6d !important; border-color: #cadacf; min-height: 40px; }
+.civic-public .cf-photo-picker .cf-secondary-button:hover:not(:disabled) { background: #e8eee2; }
+.civic-public .cf-photo-picker input[hidden] { display: none !important; }
+.civic-recovery-icon { display: grid; place-items: center; width: 55px; height: 55px; border-radius: 15px; background: #e8eee2; color: #345649; }
+/* Shared public About/Contact cards and footer. */
+.civic-public .cf-public-card { border: 1px solid #dce4db; background: #fffefa; border-radius: 18px; }
+.civic-public .cf-site-footer { background: #193e40; color: #d8e6de; padding-block: 30px 18px; }
+.civic-public .cf-footer-brand svg, .civic-public .cf-footer-brand b { color: #a9c9b4; }
+.civic-public .cf-footer-group a { color: #d8e6de !important; }
+.civic-public .cf-footer-base { color: #b8ceca; border-color: #ffffff25; }
+.civic-public .cf-footer-shell, .civic-public .cf-footer-base { max-width: 1120px; }
+@keyframes civic-auth-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+.civic-public .cf-public-page { animation: none; }
+.civic-public .civic-auth-story { animation: civic-auth-enter .48s ease-out both; }
+.civic-public .civic-auth-art { animation: civic-auth-enter .62s .06s ease-out both; }
+.civic-public .cf-auth-panel { animation: civic-auth-enter .45s .05s ease-out both; }
+@media (max-width: 980px) {
+  .civic-public .civic-auth-card .cf-auth-panel { padding-inline: clamp(22px, 3vw, 34px); }
+  .civic-auth-story { padding-inline: 26px; }
+  .civic-auth-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 800px) {
+  .civic-public .cf-navbar-inner { min-height: 68px; }
+  .civic-public .cf-public-nav { background: #faf8f3; gap: 7px; }
+  .civic-public .cf-public-nav > a:not(.cf-button):not(.cf-nav-signin)::after { display: none; }
+  .civic-public .cf-public-nav > a.active:not(.cf-button) { background: #e8eee2; border-radius: 10px; }
+  .civic-public .civic-auth-card { grid-template-columns: minmax(0, 1fr); max-width: 570px; border-radius: 18px; }
+  .civic-public .cf-public-frame { max-width: 570px; }
+  .civic-auth-story { padding: 23px 24px 12px; }
+  .civic-auth-location { margin-bottom: 13px; }
+  .civic-public .civic-auth-story h1 { font-size: clamp(27px, 6vw, 35px); margin-block: 7px 8px; text-wrap: pretty; }
+  .civic-auth-benefits { display: flex; flex-wrap: wrap; gap: 9px 15px; margin-top: 13px; }
+  .civic-auth-benefits span { font-size: 11px; }
+  .civic-auth-benefits svg { width: 15px; height: 15px; }
+  .civic-auth-art { flex: none; min-height: 118px; margin-top: 0; }
+  .civic-auth-art img { object-position: center 59%; }
+  .civic-auth-thanks { padding: 6px 10px 13px; }
+  .civic-public .civic-auth-card .cf-auth-panel { padding: 26px 24px; }
+  .civic-auth-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 480px) {
+  .civic-public .cf-public-main { padding: 15px 12px 30px; }
+  .civic-public .cf-public-frame > .cf-back-nav { margin-bottom: 11px; }
+  .civic-public .cf-navbar-inner { padding-inline: 14px; }
+  .civic-public-brand strong { font-size: 21px; }
+  .civic-public-brand small { font-size: 8px; }
+  .civic-public-logo { width: 39px; height: 39px; }
+  .civic-auth-story { padding: 20px 18px 9px; }
+  .civic-public .civic-auth-story p { font-size: 13px; }
+  .civic-auth-benefits { gap: 7px 11px; }
+  .civic-auth-art { min-height: 94px; }
+  .civic-auth-thanks { font-size: 11px; }
+  .civic-public .civic-auth-card .cf-auth-panel { padding: 22px 17px; gap: 14px; }
+  .civic-auth-fields { grid-template-columns: minmax(0,1fr); }
+  .civic-public .cf-photo-picker .cf-avatar { width: 49px; height: 49px; }
+  .civic-public .cf-photo-picker .cf-photo-copy p { overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .civic-public *, .civic-public *::before, .civic-public *::after { animation: none !important; transition: none !important; }
+  html:has(.civic-public) { scroll-behavior: auto !important; }
+}
+/* On phones, prioritize the form above decorative content. */
+@media (max-width: 480px) {
+  .civic-auth-location, .civic-auth-benefits, .civic-auth-art, .civic-auth-thanks { display: none; }
+  .civic-auth-story { padding: 19px 18px 21px; }
+  .civic-public .civic-auth-story h1 { font-size: clamp(25px, 6.8vw, 30px); }
+}
