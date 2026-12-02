@@ -43,6 +43,9 @@ const adminOperationsRoutes = require(
 const officerOperationsRoutes = require(
     "./modules/officer/officerOperations.routes"
 );
+const profileRoutes = require("./routes/profile.routes");
+
+const passwordResetRoutes = require("./routes/passwordReset.routes");
 const app = express();
 
 app.use(cors({
@@ -88,7 +91,11 @@ app.get("/", (req, res) => {
 });
 // Phase 4 - Officer Operations
 app.use("/api/officer", officerOperationsRoutes);
+// Phase 5 - Profile and Account Management
 
+app.use("/api/profile", profileRoutes);
+
+app.use("/api/auth", passwordResetRoutes);
 app.get("/api/health", async (req, res) => {
     try {
         await db.query("SELECT 1");
