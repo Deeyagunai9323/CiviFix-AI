@@ -1,43 +1,65 @@
 const jwt = require("jsonwebtoken");
+const db = require("../config/db");
 
-function authenticateToken(req, res, next) {
-  try {
-    const authHeader = req.headers.authorization;
+const {
+    publicUser
+} = require("../services/auth.service");
 
-    if (!authHeader) {
-      return res.status(401).json({
-        success: false,
-        message: "Authentication token is required",
-      });
+async function authenticateToken(req, res, next) {
+    const header = req.headers.authorization;
+
+    if (!header || !header.startsWith("Bearer ")) {
+        return res.status(401).json({
+            success: false,
+            message: "Authentication required"
+        });
     }
 
-    const [scheme, token] = authHeader.split(" ");
+    const token = header.slice(7);
+    let decoded;
 
-    if (scheme !== "Bearer" || !token) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid authorization format",
-      });
+    try {
+        decoded = jwt.verify(
+            token,
+            process.env.JWT_SECRET,
+            { algorithms: ["HS256"] }
+        );
+    } catch {
+        return res.status(401).json({
+            success: false,
+            message: "Invalid or expired token"
+        });
     }
 
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
+    try {
+        const [rows] = await db.execute(
+            `SELECT u.*, r.role_name AS role
+             FROM auth_sessions s
+             JOIN users u ON s.user_id = u.id
+             JOIN roles r ON u.role_id = r.id
+             WHERE s.id = ?
+             AND u.id = ?
+             AND u.active = TRUE
+             AND s.revoked_at IS NULL
+             AND s.expires_at > UTC_TIMESTAMP()`,
+            [decoded.sid, decoded.id]
+        );
 
-    req.user = decoded;
+        if (!rows.length) {
+            return res.status(401).json({
+                success: false,
+                message: "Session expired or account inactive"
+            });
+        }
 
-    next();
-  } catch (error) {
-    console.error("Authentication error:", error.message);
+        req.user = publicUser(rows[0]);
+        req.sessionId = decoded.sid;
 
-    return res.status(401).json({
-      success: false,
-      message: "Invalid or expired token",
-    });
-  }
+        next();
+
+    } catch (error) {
+        next(error);
+    }
 }
 
-module.exports = {
-  authenticateToken,
-};
+module.exports = { authenticateToken };
