@@ -20,4 +20,20 @@ const pool = mysql.createPool({
         ["localhost", "127.0.0.1", "::1"].includes(host)
 });
 
+// Set UTC timezone for every new MySQL connection
+pool.on("connection", (connection) => {
+    connection.query(
+        "SET SESSION time_zone = '+00:00'",
+        (error) => {
+            if (error) {
+                console.error(
+                    "UTC configuration failed:",
+                    error.message
+                );
+                connection.destroy();
+            }
+        }
+    );
+});
+
 module.exports = pool;
