@@ -1,0 +1,10 @@
+venv/
+.venv/
+.env
+__pycache__/
+*.pyc
+*.wav
+*.mp3
+*.m4a
+*.webm
+test_data/
