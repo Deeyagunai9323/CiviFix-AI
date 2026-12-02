@@ -40,6 +40,9 @@ const citizenNotificationRoutes = require(
 const adminOperationsRoutes = require(
     "./modules/admin/adminOperations.routes"
 );
+const officerOperationsRoutes = require(
+    "./modules/officer/officerOperations.routes"
+);
 const app = express();
 
 app.use(cors({
@@ -83,6 +86,8 @@ app.get("/", (req, res) => {
         message: "Welcome to CiviFix AI"
     });
 });
+// Phase 4 - Officer Operations
+app.use("/api/officer", officerOperationsRoutes);
 
 app.get("/api/health", async (req, res) => {
     try {
