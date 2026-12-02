@@ -37,6 +37,9 @@ const citizenDashboardRoutes = require(
 const citizenNotificationRoutes = require(
     "./modules/citizen/citizenNotification.routes"
 );
+const adminOperationsRoutes = require(
+    "./modules/admin/adminOperations.routes"
+);
 const app = express();
 
 app.use(cors({
@@ -72,6 +75,8 @@ app.use(
     "/api/citizen/notifications",
     citizenNotificationRoutes
 );
+// Phase 3 - Admin Operations
+app.use("/api/admin", adminOperationsRoutes);
 app.get("/", (req, res) => {
     res.json({
         success: true,
