@@ -18,7 +18,25 @@ const {
 const {
     authorizeRoles
 } = require("./middleware/rbac.middleware");
+const complaintRoutes = require(
+    "./routes/complaint.routes"
+);
 
+const mediaRoutes = require(
+    "./routes/media.routes"
+);
+
+const citizenComplaintRoutes = require(
+    "./modules/citizen/citizenComplaint.routes"
+);
+
+const citizenDashboardRoutes = require(
+    "./modules/citizen/citizenDashboard.routes"
+);
+
+const citizenNotificationRoutes = require(
+    "./modules/citizen/citizenNotification.routes"
+);
 const app = express();
 
 app.use(cors({
@@ -31,7 +49,29 @@ app.use(express.json({ limit: "2mb" }));
 app.use("/api/auth", authRoutes);
 
 app.use("/api/officer/admins", officerAdminRoutes);
+// Categories and departments
+app.use("/api", complaintRoutes);
 
+// Secure media upload and access
+app.use("/api/media", mediaRoutes);
+
+// Citizen complaint management
+app.use(
+    "/api/citizen/complaints",
+    citizenComplaintRoutes
+);
+
+// Citizen dashboard
+app.use(
+    "/api/citizen/dashboard",
+    citizenDashboardRoutes
+);
+
+// Citizen notifications
+app.use(
+    "/api/citizen/notifications",
+    citizenNotificationRoutes
+);
 app.get("/", (req, res) => {
     res.json({
         success: true,

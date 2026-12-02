@@ -1,0 +1,1 @@
+const router=require('express').Router();const {authenticateToken}=require('../../middleware/auth.middleware');const {authorizeRoles}=require('../../middleware/rbac.middleware');const c=require('./citizenNotification.controller');router.use(authenticateToken,authorizeRoles('citizen'));router.get('/',c.list);router.patch('/:id/read',c.read);module.exports=router;

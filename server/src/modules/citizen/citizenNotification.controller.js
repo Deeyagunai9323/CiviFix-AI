@@ -1,0 +1,3 @@
+const db=require('../../config/db');const {wrap}=require('./citizenComplaint.controller');const {fail}=require('../../services/complaint.service');
+exports.list=wrap(async r=>{const [rows]=await db.execute('SELECT id,complaint_id AS complaintId,title,message,notification_type AS type,is_read AS isRead,created_at AS createdAt FROM notifications WHERE user_id=? ORDER BY created_at DESC',[r.user.id]);return rows.map(x=>({...x,isRead:!!x.isRead}));});
+exports.read=wrap(async r=>{const [result]=await db.execute('UPDATE notifications SET is_read=1,read_at=COALESCE(read_at,UTC_TIMESTAMP()) WHERE id=? AND user_id=?',[r.params.id,r.user.id]);if(!result.affectedRows)fail(404,'Notification not found');return {id:r.params.id,isRead:true};});
