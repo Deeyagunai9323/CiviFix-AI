@@ -24,3 +24,9 @@ build/
 # OS
 .DS_Store
 Thumbs.db
+
+outputs/
+runs/
+confirmed.jpg
+validation.jpg
+pothole2.jpg

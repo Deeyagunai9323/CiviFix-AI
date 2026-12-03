@@ -6,3 +6,4 @@ imagehash
 torch
 sentence-transformers
 transformers
+ultralytics
