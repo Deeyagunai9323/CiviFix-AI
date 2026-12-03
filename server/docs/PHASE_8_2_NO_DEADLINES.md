@@ -1,0 +1,7 @@
+# Phase 8.2 — No priority deadlines
+
+Supersedes deadline and overdue references in older API documentation. Priority indicates urgency only. Existing scores and manual override reasons are preserved. Complaint responses no longer expose deadline. Dashboard responses replace overdue with pending (all statuses except Resolved, Closed, Rejected). Admin critical counts active complaints only. Officer GET /api/officer/complaints supports pending=true or pending=false; overdue is rejected with HTTP 400. Admin and officer lists sort by effective priority, then oldest first. The abandoned GET /api/officer/escalations endpoint is not mounted.
+
+PATCH /api/officer/complaints/:id/priority accepts priority and reason; it does not calculate a deadline. Audit, history and notifications remain. POST /api/admin/complaints/:id/assign requires workerId; instructions and dueAt are optional. If supplied, dueAt must be a future UTC timestamp; it is only an optional planning date, not a priority SLA. Existing assignment dates are retained. No automatic escalation scheduler should be enabled.
+
+Apply database/migrations/008_remove_priority_deadlines.sql to an existing development database after backup. Fresh databases use the updated schema.sql. Do not import the full schema over an existing database. The legacy complaints.deadline column remains nullable and unused. Frontend and AI developers must update their contracts to omit deadlines, remove overdue views and avoid generating deadlines.

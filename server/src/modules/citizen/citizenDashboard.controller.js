@@ -1,2 +1,7 @@
-const s=require('../../services/complaint.service');const {wrap}=require('./citizenComplaint.controller');
-exports.dashboard=wrap(async r=>{const reports=await s.list(r.user.id);const resolved=reports.filter(x=>['Resolved','Closed'].includes(x.status)).length;return {total:reports.length,resolved,pending:reports.length-resolved-reports.filter(x=>x.status==='Rejected').length,recentComplaints:reports.slice(0,5)};});
+const s=require('../../services/complaint.service');
+const {wrap}=require('./citizenComplaint.controller');
+const {countReports}=require('../../services/dashboard.service');
+exports.dashboard=wrap(async r=>{
+  const reports=await s.list(r.user.id);
+  return {...countReports(reports),recentComplaints:reports.slice(0,5)};
+});

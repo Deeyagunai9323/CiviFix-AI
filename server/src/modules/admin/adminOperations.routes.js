@@ -10,4 +10,7 @@ router.use(require("./adminAssignment.routes"));
 router.use(require("./adminEvidence.routes"));
 router.use(require("./adminNotification.routes"));
 
+router.use(require("./adminCitizen.routes"));
+
+router.use(require("./adminOfficer.routes"));
 module.exports = router;

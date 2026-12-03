@@ -7,4 +7,5 @@ router.get('/complaints/:id', handle(controller.getComplaint));
 router.get('/complaints/:id/history', handle(controller.getHistory));
 router.get('/complaints/:id/evidence', handle(controller.getEvidence));
 router.patch('/complaints/:id/route', handle(controller.routeComplaint));
+router.patch('/complaints/:id/priority', handle(require("./officerPriority.controller").overridePriority));
 module.exports = router;
