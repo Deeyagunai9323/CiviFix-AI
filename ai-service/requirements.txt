@@ -5,3 +5,4 @@ pillow
 imagehash
 torch
 sentence-transformers
+transformers
