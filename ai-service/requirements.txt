@@ -7,3 +7,6 @@ torch
 sentence-transformers
 transformers
 ultralytics
+fastapi
+uvicorn
+python-multipart

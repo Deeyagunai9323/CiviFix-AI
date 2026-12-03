@@ -1,0 +1,14 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {allowedOrigins,corsOptions,securityHeaders,validClaims}=require('../src/middleware/security.middleware');
+const id='12345678-1234-1234-1234-123456789abc';
+test('default origin',()=>assert.deepEqual([...allowedOrigins()],['http://localhost:5173']));
+test('multiple origins',()=>assert.equal(allowedOrigins('http://localhost:5173, https://example.com').size,2));
+for(const origin of ['*','null','https://example.com/path','https://example.com/','ftp://example.com','']) test('reject config '+origin,()=>assert.throws(()=>allowedOrigins(origin)));
+const opts=corsOptions(allowedOrigins());
+test('allowed browser origin',()=>opts.origin('http://localhost:5173',(e,v)=>{assert.ifError(e);assert.equal(v,true)}));
+test('no origin for API tools',()=>opts.origin(undefined,(e,v)=>{assert.ifError(e);assert.equal(v,false)}));
+test('denied origin',()=>opts.origin('https://evil.example',(e)=>assert.equal(e.status,403)));
+test('security headers',()=>{let h;securityHeaders({}, {set:x=>h=x},()=>{});assert.equal(h['Cache-Control'],'private, no-store');assert.equal(h['X-Content-Type-Options'],'nosniff');assert.equal(h['X-Frame-Options'],'DENY');assert.match(h['Content-Security-Policy'],/frame-ancestors 'none'/)});
+test('valid claims',()=>assert.equal(validClaims({id,sid:id,exp:123}),true));
+for(const v of [null,'text',{}, {id,sid:id}, {id:[],sid:id,exp:123},{id,sid:'bad',exp:123}]) test('invalid claims '+JSON.stringify(v),()=>assert.equal(validClaims(v),false));

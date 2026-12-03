@@ -1,144 +1,706 @@
-import { KEYS, readStorage, writeStorage, removeStorage, makeId } from './storageService';
+
+import {
+  KEYS,
+  readStorage,
+  writeStorage,
+  removeStorage
+} from './storageService';
+
+import { api } from './api';
+
+// ==========================================
+// USER ROLES
+// ==========================================
 
 export const ROLES = [
   { id: 'officer', label: 'Officer' },
   { id: 'admin', label: 'Admin' },
   { id: 'citizen', label: 'Citizen' },
 ];
-const ITERATIONS = 600000;
-const normalize = value => String(value ?? '').trim().toLowerCase();
-const validEmail = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
-const unhex = value => Uint8Array.from(value.match(/.{2}/g), n => parseInt(n, 16));
-const validVerifier = value => value?.iterations === ITERATIONS && /^[a-f0-9]{32}$/.test(value.salt ?? '') && /^[a-f0-9]{64}$/.test(value.hash ?? '');
-const validAvatar = value => typeof value === 'string' && (value === '' || (value.length <= 180000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value)));
-function checkedAvatar(value) { if (!validAvatar(value)) throw new Error('Invalid profile photo.'); return value; }
-const publicUser = ({ verifier, ...user }) => user;
-const officerConfig = import.meta.env ?? {};
 
-function officerAccount() {
-  const email = normalize(officerConfig.VITE_OFFICER_EMAIL);
-  const verifier = { salt: officerConfig.VITE_OFFICER_SALT, hash: officerConfig.VITE_OFFICER_HASH, iterations: ITERATIONS };
-  if (!validEmail(email) || !validVerifier(verifier)) return null;
-  return { id: 'civifix-officer', fullName: 'Municipal Officer', email, role: 'officer', active: true, verifier };
-}
-function records() {
-  const saved = readStorage(KEYS.users, []);
-  const officer = officerAccount();
-  // Ignore previous shared-code accounts; keep valid accounts and unrelated complaint data.
-  const users = Array.isArray(saved) ? saved.filter(u => u && ['citizen','admin'].includes(u.role) && validVerifier(u.verifier) && validEmail(normalize(u.email)) && normalize(u.email) !== officer?.email) : [];
-  const profile = readStorage(KEYS.settings, {})?.officerProfile;
-  if (officer && profile?.email === officer.email) {
-    if (typeof profile.fullName === 'string') officer.fullName = profile.fullName;
-    if (validAvatar(profile.avatar)) officer.avatar = profile.avatar;
-    if (profile.configSalt === officer.verifier.salt && validVerifier(profile.verifier)) officer.verifier = profile.verifier;
-  }
-  return officer ? [officer, ...users] : users;
-}
-function persist(users) { writeStorage(KEYS.users, users.filter(u => u.role !== 'officer')); }
-export function getUsers() { return records().map(publicUser); }
-export function dashboardPath(role) { return ROLES.some(r => r.id === role) ? `/${role}/dashboard` : '/login'; }
+const normalize = value =>
+  String(value ?? '').trim().toLowerCase();
+
+const validEmail = value =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+
+// ==========================================
+// VALIDATION
+// ==========================================
+
 function validatePassword(password) {
-  if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw new Error('Password must contain 8–128 characters.');
+  if (
+    typeof password !== 'string' ||
+    password.length < 8 ||
+    new TextEncoder().encode(password).length > 72
+  ) {
+    throw new Error(
+      'Password must contain at least 8 characters and not exceed 72 bytes.'
+    );
+  }
 }
-async function derive(password, salt) {
-  if (!globalThis.crypto?.subtle) throw new Error('Password processing requires localhost or HTTPS. Open the application in a secure browser context.');
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const result = await crypto.subtle.deriveBits({name:'PBKDF2', salt:unhex(salt), iterations:ITERATIONS, hash:'SHA-256'}, key, 256);
-  return hex(new Uint8Array(result));
+
+function checkedAvatar(value) {
+  if (
+    typeof value !== 'string' ||
+    (
+      value !== '' &&
+      (
+        value.length > 180000 ||
+        !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value)
+      )
+    )
+  ) {
+    throw new Error('Invalid profile photo.');
+  }
+
+  return value;
 }
-async function makeVerifier(password) {
-  validatePassword(password);
-  if (!globalThis.crypto?.subtle) throw new Error('Open the site on localhost or HTTPS to create an account.');
-  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  return { salt, hash:await derive(password,salt), iterations:ITERATIONS };
+
+
+// ==========================================
+// SESSION MANAGEMENT
+// ==========================================
+
+function clearSession() {
+  localStorage.removeItem('token');
+  removeStorage(KEYS.session);
 }
-export function getCurrentUser() {
-  const session = readStorage(KEYS.session);
-  const user = session?.userId ? records().find(u => u.id === session.userId && u.active && u.email === session.email) : null;
-  return user ? publicUser(user) : null;
-}
-export function isAuthenticated() { return Boolean(getCurrentUser()); }
-export async function loginUser({ email, password }) {
-  const user = records().find(u => normalize(u.email) === normalize(email) && u.active);
-  if (!user || typeof password !== 'string' || password.length > 128 || await derive(password,user.verifier.salt) !== user.verifier.hash) throw new Error('Incorrect email or password, or account is inactive.');
-  writeStorage(KEYS.session, { userId:user.id, email:user.email });
-  return publicUser(user);
-}
-function validateIdentity({fullName,email,password,confirmPassword}) {
-  const name = String(fullName ?? '').trim();
-  const address = normalize(email);
-  if (name.length < 2 || name.length > 80) throw new Error('Enter a full name between 2 and 80 characters.');
-  if (!validEmail(address)) throw new Error('Enter a valid email address.');
-  validatePassword(password);
-  if (password !== confirmPassword) throw new Error('Passwords do not match.');
-  if (address === normalize(officerConfig.VITE_OFFICER_EMAIL) || records().some(u => normalize(u.email) === address)) throw new Error('This email is already registered or reserved.');
-  return { name,address };
-}
-async function createAccount(details,role) {
-  const {name,address} = validateIdentity(details);
-  const verifier = await makeVerifier(details.password);
-  // Re-check after asynchronous password processing.
-  validateIdentity(details);
-  if (role === 'admin') requireOfficer();
-  const phone = String(details.phone ?? '').trim();
-  if (phone && !/^[+\d][\d\s()-]{6,19}$/.test(phone)) throw new Error('Enter a valid contact number or leave it blank.');
-  const user = {id:makeId(), fullName:name, email:address, phone, role, active:true, createdAt:new Date().toISOString(), avatar:checkedAvatar(details.avatar ?? ''), verifier};
-  persist([...records(),user]);
-  return publicUser(user);
-}
-// Public registration never accepts a role from the caller.
-export async function registerUser(details) { return createAccount(details,'citizen'); }
-function requireOfficer() {
-  const user = getCurrentUser();
-  if (user?.role !== 'officer') throw new Error('Only the officer can manage admin accounts.');
+
+function saveSession(user, token) {
+  if (token) {
+    localStorage.setItem('token', token);
+  }
+
+  writeStorage(KEYS.session, { user });
+
   return user;
 }
-export function listAdmins() { requireOfficer(); return getUsers().filter(u => u.role === 'admin'); }
-export async function createAdmin(details) { requireOfficer(); return createAccount(details,'admin'); }
-export function setAdminActive(id,active) {
-  requireOfficer();
-  const users = records();
-  if (!users.some(u => u.id === id && u.role === 'admin')) throw new Error('Admin account not found.');
-  persist(users.map(u => u.id === id && u.role === 'admin' ? {...u,active:Boolean(active)} : u));
-  return listAdmins();
-}
-export function logoutUser() { removeStorage(KEYS.session); }
-export function updateProfile({fullName,phone,avatar}) {
-  const user = getCurrentUser();
-  const name = String(fullName ?? '').trim();
-  if (!user) throw new Error('Please sign in again.');
-  if (name.length < 2 || name.length > 80) throw new Error('Enter a name between 2 and 80 characters.');
-  const photo = checkedAvatar(avatar ?? user.avatar ?? '');
-  if (user.role === 'officer') {
-    const settings=readStorage(KEYS.settings,{}) ?? {};
-    const old=settings.officerProfile?.email === user.email ? settings.officerProfile : {};
-    writeStorage(KEYS.settings,{...settings,officerProfile:{...old,email:user.email,fullName:name,avatar:photo}});
-  } else {
-    const contact = String(phone ?? user.phone ?? '').trim();
-    if (contact && !/^[+\d][\d\s()-]{6,19}$/.test(contact)) throw new Error('Enter a valid contact number or leave it blank.');
-    persist(records().map(u => u.id === user.id ? {...u,fullName:name,phone:contact,avatar:photo} : u));
+
+function ensureSameSession(token) {
+  if (localStorage.getItem('token') !== token) {
+    throw new Error(
+      'Your session has changed. Please sign in again.'
+    );
   }
-  return getCurrentUser();
 }
 
-// Prototype: change only the authenticated account, with current-password verification.
-export async function changePassword({currentPassword,newPassword,confirmPassword}) {
-  const session = getCurrentUser();
-  if (!session) throw new Error('Please sign in again.');
-  const account = records().find(u=>u.id===session.id && u.email===session.email && u.active);
-  if (!account || typeof currentPassword !== 'string' || currentPassword.length>128 || await derive(currentPassword,account.verifier.salt)!==account.verifier.hash) throw new Error('Current password is incorrect.');
+function requireUser() {
+  const user = getCurrentUser();
+
+  if (!user) {
+    throw new Error('Please sign in again.');
+  }
+
+  return user;
+}
+
+function mergeProfile(response, token) {
+  ensureSameSession(token);
+
+  const user = requireUser();
+  const profile = response?.data;
+
+  if (!profile || profile.id !== user.id) {
+    throw new Error('Invalid profile response.');
+  }
+
+  return saveSession({
+    ...user,
+    ...profile
+  });
+}
+
+export function getCurrentUser() {
+  const token = localStorage.getItem('token');
+  const session = readStorage(KEYS.session);
+
+  if (!token || !session?.user) {
+    return null;
+  }
+
+  return session.user;
+}
+
+export function isAuthenticated() {
+  return Boolean(getCurrentUser());
+}
+
+
+// ==========================================
+// ROLE-BASED DASHBOARD
+// ==========================================
+
+export function dashboardPath(role) {
+  return ROLES.some(r => r.id === role)
+    ? `/${role}/dashboard`
+    : '/login';
+}
+
+
+// ==========================================
+// REAL BACKEND LOGIN
+// ==========================================
+
+export async function loginUser({ email, password }) {
+  const normalizedEmail = normalize(email);
+
+  if (!validEmail(normalizedEmail)) {
+    throw new Error('Enter a valid email address.');
+  }
+
+  if (
+    typeof password !== 'string' ||
+    !password ||
+    new TextEncoder().encode(password).length > 72
+  ) {
+    throw new Error('Enter a valid password.');
+  }
+
+  clearSession();
+
+  const result = await api.post('/auth/login', {
+    email: normalizedEmail,
+    password
+  });
+
+  if (!result?.token || !result?.user) {
+    throw new Error('Invalid login response.');
+  }
+
+  if (!ROLES.some(r => r.id === result.user.role)) {
+    throw new Error('Invalid account role.');
+  }
+
+  return saveSession(result.user, result.token);
+}
+
+
+// ==========================================
+// REAL BACKEND CITIZEN REGISTRATION
+// ==========================================
+
+export async function registerUser(details) {
+  const {
+    fullName,
+    email,
+    phone,
+    password,
+    confirmPassword,
+    address,
+    avatar
+  } = details;
+
+  const name = String(fullName ?? '').trim();
+  const normalizedEmail = normalize(email);
+
+  if (name.length < 2 || name.length > 80) {
+    throw new Error(
+      'Enter a full name between 2 and 80 characters.'
+    );
+  }
+
+  if (!validEmail(normalizedEmail)) {
+    throw new Error('Enter a valid email address.');
+  }
+
+  validatePassword(password);
+
+  if (password !== confirmPassword) {
+    throw new Error('Passwords do not match.');
+  }
+
+  const contact = String(phone ?? '').trim();
+  const userAddress = String(address ?? '').trim();
+
+  if (
+    contact &&
+    !/^\+?[0-9 ()-]{7,20}$/.test(contact)
+  ) {
+    throw new Error('Enter a valid contact number.');
+  }
+
+  if (userAddress.length > 500) {
+    throw new Error(
+      'Address must not exceed 500 characters.'
+    );
+  }
+
+  // Backend allows profile photos only after login.
+
+  if (avatar) {
+    throw new Error(
+      'Please upload your profile photo after registration and login.'
+    );
+  }
+
+  return api.post('/auth/register', {
+    fullName: name,
+    email: normalizedEmail,
+    phone: contact || null,
+    password,
+    confirmPassword,
+    address: userAddress || null,
+    avatar: null
+  });
+}
+
+
+// ==========================================
+// VERIFY SESSION WITH BACKEND
+// ==========================================
+
+export async function verifySession() {
+  const token = localStorage.getItem('token');
+
+  if (!token) {
+    clearSession();
+    return null;
+  }
+
+  try {
+    const result = await api.get('/auth/me');
+
+    // Ignore responses from an older session.
+
+    if (localStorage.getItem('token') !== token) {
+      return getCurrentUser();
+    }
+
+    if (
+      !result?.user ||
+      !ROLES.some(r => r.id === result.user.role)
+    ) {
+      clearSession();
+      return null;
+    }
+
+    return saveSession(result.user);
+
+  } catch {
+    if (localStorage.getItem('token') === token) {
+      clearSession();
+    }
+
+    return null;
+  }
+}
+
+
+// ==========================================
+// REAL BACKEND LOGOUT
+// ==========================================
+
+export async function logoutUser() {
+  const token = localStorage.getItem('token');
+
+  try {
+    if (token) {
+      await api.post('/auth/logout', {});
+    }
+  } finally {
+    if (localStorage.getItem('token') === token) {
+      clearSession();
+    }
+  }
+}
+
+
+// ==========================================
+// GET PROFILE
+// ==========================================
+
+export async function getProfile() {
+  requireUser();
+
+  const token = localStorage.getItem('token');
+
+  const response = await api.get('/profile');
+
+  ensureSameSession(token);
+
+  if (
+    !response?.data ||
+    response.data.id !== getCurrentUser()?.id
+  ) {
+    throw new Error('Invalid profile response.');
+  }
+
+  return response.data;
+}
+
+
+// ==========================================
+// UPLOAD PROFILE PHOTOGRAPH
+// ==========================================
+
+export async function uploadProfilePhoto(avatar) {
+  requireUser();
+
+  const token = localStorage.getItem('token');
+
+  if (!avatar) {
+    throw new Error('Please select a photograph.');
+  }
+
+  let file;
+
+  if (avatar instanceof Blob) {
+    file = avatar;
+  } else {
+    checkedAvatar(avatar);
+
+    file = await fetch(avatar)
+      .then(response => response.blob());
+  }
+
+  const extensions = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp'
+  };
+
+  if (!extensions[file.type]) {
+    throw new Error(
+      'Please select JPG, PNG or WebP.'
+    );
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('Image must be under 10 MB.');
+  }
+
+  const formData = new FormData();
+
+  formData.append(
+    'file',
+    file,
+    `profile.${extensions[file.type]}`
+  );
+
+  formData.append('purpose', 'PROFILE');
+
+  ensureSameSession(token);
+
+  const response = await api.upload(
+    '/media',
+    formData
+  );
+
+  ensureSameSession(token);
+
+  if (!response.data?.mediaId) {
+    throw new Error('Profile photo upload failed.');
+  }
+
+  return response.data;
+}
+
+
+// ==========================================
+// ASSIGN PROFILE PHOTOGRAPH
+// ==========================================
+
+export async function updateProfileAvatar(mediaId) {
+  requireUser();
+
+  const token = localStorage.getItem('token');
+
+  if (
+    typeof mediaId !== 'string' ||
+    !mediaId.trim()
+  ) {
+    throw new Error('Invalid profile media ID.');
+  }
+
+  const response = await api.patch(
+    '/profile/avatar',
+    { mediaId }
+  );
+
+  return mergeProfile(response, token);
+}
+
+
+// ==========================================
+// REMOVE PROFILE PHOTOGRAPH
+// ==========================================
+
+export async function removeProfileAvatar() {
+  requireUser();
+
+  const token = localStorage.getItem('token');
+
+  const response = await api.delete(
+    '/profile/avatar'
+  );
+
+  return mergeProfile(response, token);
+}
+
+
+// ==========================================
+// UPDATE PROFILE
+// ==========================================
+
+export async function updateProfile(details) {
+  const user = requireUser();
+
+  const token = localStorage.getItem('token');
+
+  const payload = {};
+
+  // Validate full name
+
+  if (Object.hasOwn(details, 'fullName')) {
+    const fullName = String(
+      details.fullName ?? ''
+    ).trim();
+
+    if (
+      fullName.length < 2 ||
+      fullName.length > 80
+    ) {
+      throw new Error(
+        'Enter a full name between 2 and 80 characters.'
+      );
+    }
+
+    payload.fullName = fullName;
+  }
+
+  // Validate phone
+
+  if (
+    user.role !== 'officer' &&
+    Object.hasOwn(details, 'phone')
+  ) {
+    const phone = String(
+      details.phone ?? ''
+    ).trim();
+
+    if (
+      phone &&
+      !/^\+?[0-9 ()-]{7,20}$/.test(phone)
+    ) {
+      throw new Error(
+        'Enter a valid contact number.'
+      );
+    }
+
+    payload.phone = phone || null;
+  }
+
+  // Validate address
+
+  if (Object.hasOwn(details, 'address')) {
+    const address = String(
+      details.address ?? ''
+    ).trim();
+
+    if (address.length > 500) {
+      throw new Error(
+        'Address must not exceed 500 characters.'
+      );
+    }
+
+    payload.address = address || null;
+  }
+
+  // Detect profile photo changes
+
+  const hasAvatar = Object.hasOwn(
+    details,
+    'avatar'
+  );
+
+  const avatar = hasAvatar
+    ? details.avatar || ''
+    : user.avatar || '';
+
+  const avatarChanged =
+    hasAvatar &&
+    avatar !== (user.avatar || '');
+
+  // Validate and upload new photo first
+
+  let uploaded = null;
+
+  if (avatarChanged && avatar) {
+    uploaded = await uploadProfilePhoto(avatar);
+  }
+
+  ensureSameSession(token);
+
+  let updated = user;
+  let personalDetailsSaved = false;
+
+  try {
+
+    // Update personal information
+
+    if (Object.keys(payload).length > 0) {
+      const response = await api.patch(
+        '/profile',
+        payload
+      );
+
+      updated = mergeProfile(response, token);
+
+      personalDetailsSaved = true;
+    }
+
+    ensureSameSession(token);
+
+    // Save or remove profile photograph
+
+    if (avatarChanged) {
+
+      if (!avatar) {
+        updated = await removeProfileAvatar();
+      } else {
+        updated = await updateProfileAvatar(
+          uploaded.mediaId
+        );
+      }
+
+    }
+
+    ensureSameSession(token);
+
+    return updated;
+
+  } catch (error) {
+
+    if (
+      personalDetailsSaved &&
+      localStorage.getItem('token') === token
+    ) {
+      throw new Error(
+        'Personal information was saved, but the profile photo could not be updated. ' +
+        error.message
+      );
+    }
+
+    throw error;
+  }
+}
+
+
+// ==========================================
+// UPDATE LANGUAGE PREFERENCES
+// ==========================================
+
+export async function updateLanguage(language) {
+  requireUser();
+
+  const token = localStorage.getItem('token');
+
+  if (!['en', 'hi', 'mr'].includes(language)) {
+    throw new Error('Invalid language selection.');
+  }
+
+  const response = await api.patch(
+    '/profile/preferences',
+    { language }
+  );
+
+  return mergeProfile(response, token);
+}
+
+
+// ==========================================
+// CHANGE PASSWORD
+// ==========================================
+
+export async function changePassword({
+  currentPassword,
+  newPassword,
+  confirmPassword
+}) {
+  requireUser();
+
+  const token = localStorage.getItem('token');
+
+  if (
+    typeof currentPassword !== 'string' ||
+    !currentPassword ||
+    new TextEncoder().encode(currentPassword).length > 72
+  ) {
+    throw new Error('Enter your current password.');
+  }
+
   validatePassword(newPassword);
-  if (newPassword!==confirmPassword) throw new Error('New passwords do not match.');
-  if (newPassword===currentPassword) throw new Error('Choose a different password.');
-  const verifier=await makeVerifier(newPassword);
-  const latest=getCurrentUser();
-  const current=records().find(u=>u.id===session.id && u.email===session.email && u.active);
-  if (latest?.id!==session.id || latest.email!==session.email || !current || current.verifier.hash!==account.verifier.hash) throw new Error('Account changed. Please sign in again.');
-  if (session.role==='officer') {
-    const settings=readStorage(KEYS.settings,{}) ?? {};
-    const old=settings.officerProfile?.email===session.email?settings.officerProfile:{};
-    writeStorage(KEYS.settings,{...settings,officerProfile:{...old,email:session.email,configSalt:officerConfig.VITE_OFFICER_SALT,verifier}});
-  } else persist(records().map(u=>u.id===session.id?{...u,verifier}:u));
+
+  if (newPassword !== confirmPassword) {
+    throw new Error('New passwords do not match.');
+  }
+
+  if (currentPassword === newPassword) {
+    throw new Error('Choose a different password.');
+  }
+
+  await api.patch('/auth/password', {
+    currentPassword,
+    newPassword
+  });
+
+  // Backend revokes all existing sessions.
+
+  if (localStorage.getItem('token') === token) {
+    clearSession();
+  }
+
   return true;
+}
+
+
+// ==========================================
+// TEMPORARY COMPATIBILITY FUNCTIONS
+// ==========================================
+
+export function getUsers() {
+  const user = getCurrentUser();
+
+  return user ? [user] : [];
+}
+
+function requireOfficer() {
+  const user = getCurrentUser();
+
+  if (user?.role !== 'officer') {
+    throw new Error(
+      'Only the officer can manage admin accounts.'
+    );
+  }
+
+  return user;
+}
+
+
+// ==========================================
+// ADMIN MANAGEMENT — PENDING INTEGRATION
+// ==========================================
+
+export function listAdmins() {
+  requireOfficer();
+
+  return [];
+}
+
+export async function createAdmin() {
+  requireOfficer();
+
+  throw new Error(
+    'Admin account integration is pending.'
+  );
+}
+
+export function setAdminActive() {
+  requireOfficer();
+
+  throw new Error(
+    'Admin status integration is pending.'
+  );
 }

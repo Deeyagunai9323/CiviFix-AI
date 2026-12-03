@@ -1,73 +1,37 @@
-const express = require("express");
-const cors = require("cors");
 require("dotenv").config();
 
-const {
-  testDatabaseConnection,
-} = require("./config/database");
-
-const authRoutes = require("./routes/auth.routes");
-const citizenDashboardRoutes = require("./modules/citizen/citizenDashboard.routes");
-
-const app = express();
+const app = require("./app");
+const db = require("./config/db");
 
 const PORT = process.env.PORT || 5000;
 
-// ============================================
-// MIDDLEWARE
-// ============================================
+async function startServer() {
+    try {
+        if (
+            !process.env.JWT_SECRET ||
+            process.env.JWT_SECRET.length < 32
+        ) {
+            throw new Error("Configure a strong JWT_SECRET");
+        }
 
-app.use(
-  cors({
-    origin: "http://localhost:5173",
-  })
-);
+        await db.query("SELECT 1");
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+        console.log("MySQL connected successfully");
 
-// ============================================
-// ROUTES
-// ============================================
+        app.listen(PORT, () => {
+            console.log(
+                `CiviFix AI running on http://localhost:${PORT}`
+            );
+        });
 
-app.use("/api/auth", authRoutes);
-app.use("/api/citizen", citizenDashboardRoutes);
+    } catch (error) {
+        console.error(
+            "Server startup failed:",
+            error.code || error.message
+        );
 
-// Complaint routes will be added later
-// app.use("/api/complaints", complaintRoutes);
+        process.exit(1);
+    }
+}
 
-// ============================================
-// STATIC UPLOADS
-// ============================================
-
-app.use("/uploads", express.static("uploads"));
-
-// ============================================
-// BASIC ROUTES
-// ============================================
-
-app.get("/", (req, res) => {
-  res.json({
-    success: true,
-    message: "Welcome to CiviFix AI API 🚀",
-  });
-});
-
-app.get("/api/health", (req, res) => {
-  res.json({
-    success: true,
-    message: "CiviFix AI backend is running",
-  });
-});
-
-// ============================================
-// START SERVER
-// ============================================
-
-app.listen(PORT, async () => {
-  console.log(
-    `🚀 CiviFix AI server running on http://localhost:${PORT}`
-  );
-
-  await testDatabaseConnection();
-});
+startServer();

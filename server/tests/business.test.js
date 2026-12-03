@@ -1,0 +1,18 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {assess,band}=require('../src/services/priority.service');
+const {countReports,numbers,ACTIVE}=require('../src/services/dashboard.service');
+const {candidates}=require('../src/services/duplicate.service');
+const {authorizeRoles}=require('../src/middleware/rbac.middleware');
+const {visible,hasDepartmentScope,hasRoutingScope}=require('../src/middleware/scope.middleware');
+for(const [score,expected] of [[39,'Low'],[40,'Medium'],[64,'Medium'],[65,'High'],[84,'High'],[85,'Critical']]) test(`priority boundary ${score}`,()=>assert.equal(band(score),expected));
+test('priority assessment has no deadline',()=>{const x=assess({impact:'Severe',hazard:true,locationImpact:'Sensitive'});assert.equal(x.score,90);assert.equal(x.priority,'Critical');assert.equal(x.severity,'High');assert.ok(!('deadline' in x));});
+test('dashboard partitions statuses and excludes resolved Critical',()=>{const x=countReports([...ACTIVE,'Resolved','Closed','Rejected'].map(status=>({status,priority:'Critical'})));assert.equal(x.total,8);assert.equal(x.pending,5);assert.equal(x.resolved,2);assert.equal(x.rejected,1);assert.equal(x.critical,5);assert.equal(x.total,x.pending+x.resolved+x.rejected);});
+test('empty dashboard returns zero counts',()=>assert.ok(Object.values(countReports([])).every(x=>x===0)));
+test('SQL numeric conversion',()=>assert.deepEqual(numbers({total:'2',resolved:'1',pending:1}),{total:2,resolved:1,pending:1}));
+for(const [user,expected] of [[null,401],[{role:'citizen'},403],[{role:'admin',mustChangePassword:true},403],[{role:'admin'},200]]) test(`admin RBAC ${JSON.stringify(user)}`,()=>{let status=200,called=false;const res={status(x){status=x;return this},json(){return this}};authorizeRoles('admin')({user},res,()=>called=true);assert.equal(status,expected);assert.equal(called,expected===200);});
+test('duplicate matching by distance and category query',async()=>{const db={execute:async(sql,args)=>{assert.deepEqual(args,[1]);assert.match(sql,/master_id IS NULL/);return [[{id:'near',address:'A',latitude:18.6,longitude:73.75,status:'Submitted'},{id:'far',address:'A',latitude:18.7,longitude:73.75,status:'Submitted'}]]}};const x=await candidates(db,{category:'Pothole',address:'A',coords:{lat:18.6,lng:73.75}},1);assert.deepEqual(x.map(y=>y.id),['near']);});
+test('duplicate address fallback',async()=>{const db={execute:async()=>[[{id:'same',address:' Wakad ',latitude:null,longitude:null,status:'Submitted'},{id:'other',address:'Pimpri',latitude:null,longitude:null,status:'Submitted'}]]};assert.deepEqual((await candidates(db,{category:'Pothole',address:'wakad'},1)).map(x=>x.id),['same']);});
+test('scope predicate requires master and active scope',()=>{for(const part of ['s.active=1','w.active=1','d.active=1','c.master_id IS NULL','c.admin_id= ?'.replace('= ','=')])assert.ok(visible.includes(part),part);});
+test('department scope uses bound values and lock',async()=>{const c={execute:async(sql,args)=>{assert.match(sql,/FOR UPDATE/);assert.deepEqual(args,['admin',1]);return [[]]}};assert.equal(await hasDepartmentScope(c,'admin',1),false);});
+test('routing scope uses bound values and admin role',async()=>{const c={execute:async(sql,args)=>{assert.match(sql,/role_name='admin'/);assert.deepEqual(args,['admin',1,2]);return [[{id:1}]]}};assert.equal(await hasRoutingScope(c,'admin',1,2),true);});

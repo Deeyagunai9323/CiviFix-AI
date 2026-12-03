@@ -1,22 +1,25 @@
-# Dependencies
 node_modules/
-**/node_modules/
 
 # Environment variables
 .env
 **/.env
+.env.*
+!.env.example
 
 # Logs
 *.log
 npm-debug.log*
 
 # Uploads
+uploads/
 server/uploads/*
 !server/uploads/.gitkeep
+private-media/
 
 # Build files
 dist/
 build/
+client.zip
 
 # IDE
 .vscode/
@@ -25,8 +28,11 @@ build/
 .DS_Store
 Thumbs.db
 
+# AI generated outputs
 outputs/
 runs/
+
+# AI testing images
 confirmed.jpg
 validation.jpg
 pothole2.jpg

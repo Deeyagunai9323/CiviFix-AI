@@ -7,7 +7,12 @@ import '../../styles/public-auth-ui.css';
 
 export default function PublicLayout({ children }) {
   const location = useLocation();
-  const authPage = ['/login', '/register', '/forgot-password'].includes(location.pathname);
+  const authPage = [
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password'
+].includes(location.pathname);
   useEffect(() => {
     if (!location.hash) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [location.pathname, location.hash]);
