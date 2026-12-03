@@ -1,0 +1,12 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {createHash}=require('node:crypto');
+const {lockAssessment,consumeAssessment,provisionalFields}=require('../src/services/assessmentSubmission.service');
+const id='cb998f33-5a11-4d48-8585-7663e3f68203';const input={photoId:id,audioId:null,source:'photo'};
+const row={id,photo_id:id,audio_id:null,assessment_type:'photo',assessment_status:'Review required',is_fresh:1,input_hash:createHash('sha256').update(JSON.stringify(input)).digest('hex')};
+const conn=r=>({execute:async()=>[[r].filter(Boolean)]});
+test('lock valid assessment',async()=>assert.equal((await lockAssessment(conn({...row}),'owner',id,input)).id,id));
+test('missing or foreign assessment',async()=>assert.rejects(lockAssessment(conn(null),'owner',id,input),{status:404}));
+test('expired assessment',async()=>assert.rejects(lockAssessment(conn({...row,is_fresh:0}),'owner',id,input),{status:409}));
+test('consumed assessment',async()=>assert.rejects(lockAssessment(conn({...row,assessment_status:'Consumed'}),'owner',id,input),{status:409}));
+test('edited input',async()=>assert.rejects(lockAssessment(conn({...row}),'owner',id,{...input,address:'changed'}),{status:409}));
+test('consume conditional update',async()=>assert.rejects(consumeAssessment({execute:async()=>[{affectedRows:0}]},'owner',id,'complaint'),{status:409}));
+test('provisional fields from matching image only',()=>assert.deepEqual(provisionalFields({image_result:{category:'Pothole',issues:[{severity:'High',safetyRisk:8}]}},'Garbage'),{impact:'Moderate',hazard:false,locationImpact:'Normal',transcript:null}));

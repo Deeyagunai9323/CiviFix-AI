@@ -7,7 +7,7 @@ const {rateLimit} = require('express-rate-limit');
 const {authenticateToken} = require('../middleware/auth.middleware');
 const {authorizeRoles} = require('../middleware/rbac.middleware');
 const {rateLimitMessage} = require('../middleware/error.middleware');
-const {checkMedia, transcribe, extractVoice, analyzeImage, validateLocation, verifyEvidence, calculatePriority} = require('../services/aiClient.service');
+const {checkMedia, transcribe, extractVoice, analyzeImage, validateLocation, verifyEvidence, calculatePriority, clusterPreview} = require('../services/aiClient.service');
 const root = path.resolve(__dirname, '../../private-media');
 const MAX = 10 * 1024 * 1024;
 const limit = rateLimit({windowMs:60000,limit:10,message:rateLimitMessage});
@@ -100,5 +100,35 @@ router.post('/calculate-priority', authenticateToken, authorizeRoles('citizen'),
         const data = await calculatePriority({damageLevel,safetyRisk,locationImpact,reportCount});
         res.json({success:true,data});
     } catch(e) { if(e.status===503) return res.status(503).json({success:false,message:e.message}); next(e); }
+});
+router.post('/cluster-preview', authenticateToken, authorizeRoles('citizen'), limit, async (req,res,next)=>{
+    try {
+        const {category,description,coords}=req.body||{};
+        if(typeof category!=='string'||!category.trim()||category.length>100||typeof description!=='string'||!description.trim()||description.length>1500||!coords||!Number.isFinite(coords.lat)||!Number.isFinite(coords.lng)||Math.abs(coords.lat)>90||Math.abs(coords.lng)>180) return res.status(400).json({success:false,message:'Valid category, description and coordinates required'});
+        const [cats]=await db.execute('SELECT id,name FROM complaint_categories WHERE name=? AND active=1',[category.trim()]);
+        if(!cats.length) return res.status(400).json({success:false,message:'Invalid category'});
+        // Bound model work to 20 nearby active masters; exact distance also checked by Python.
+        const [rows]=await db.execute(`SELECT id AS ticket_id, description, status, latitude AS lat, longitude AS lon FROM complaints WHERE category_id=? AND master_id IS NULL AND status IN ('Submitted','Assigned','In progress','Awaiting approval','Returned') AND latitude IS NOT NULL AND longitude IS NOT NULL AND 6371000*2*ASIN(SQRT(LEAST(1,POWER(SIN(RADIANS(latitude-?)/2),2)+COS(RADIANS(?))*COS(RADIANS(latitude))*POWER(SIN(RADIANS(longitude-?)/2),2)))) <= 50 ORDER BY id LIMIT 21`,[cats[0].id,coords.lat,coords.lat,coords.lng]);
+        const candidates=rows.slice(0,20).map(x=>({...x,category:cats[0].name,lat:Number(x.lat),lon:Number(x.lon)}));
+        const result=await clusterPreview({category:cats[0].name,description:description.trim(),lat:coords.lat,lon:coords.lng},candidates);
+        // Never return other citizens' IDs, text or photos to the caller.
+        res.json({success:true,data:{possibleDuplicate:result.possibleDuplicate,searchTruncated:rows.length>20,needsConfirmation:true,previewOnly:true,duplicateConfirmed:false,method:'MiniLM + geographic distance'}});
+    } catch(e) {if(e.status===503||e.status===429)return res.status(e.status).json({success:false,message:e.message});next(e);}
+});
+const pipeline = require('../services/aiPipeline.service');
+const assessments = require('../services/aiAssessment.service');
+const combinedLimit = rateLimit({windowMs:60000,limit:2,message:rateLimitMessage});
+router.post('/assess', authenticateToken, authorizeRoles('citizen'), combinedLimit, async(req,res,next)=>{
+    try {res.status(201).json({success:true,data:await pipeline.assess(req.user.id,req.body)});}
+    catch(e){if(e.status===503)return res.status(503).json({success:false,message:'AI assessment service unavailable'});next(e);}
+});
+router.get('/assessments/:id', authenticateToken, authorizeRoles('citizen'), limit, async(req,res,next)=>{
+    try {
+        if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(req.params.id)) return res.status(400).json({success:false,message:'Invalid assessment ID'});
+        const row=await assessments.getAssessment(req.params.id,req.user.id);
+        if(!row)return res.status(404).json({success:false,message:'Assessment not found'});
+        const fields=['id','assessment_status','assessment_type','extraction_result','image_result','location_result','authenticity_result','duplicate_result','priority_result','needs_manual_review','expires_at','complaint_id'];
+        res.json({success:true,data:Object.fromEntries(fields.map(k=>[k,row[k]]))});
+    }catch(e){next(e);}
 });
 module.exports = router;
