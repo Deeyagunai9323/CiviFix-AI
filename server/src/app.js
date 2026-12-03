@@ -46,12 +46,13 @@ const officerOperationsRoutes = require(
 const profileRoutes = require("./routes/profile.routes");
 
 const passwordResetRoutes = require("./routes/passwordReset.routes");
+const { notFound, errorHandler } = require("./middleware/error.middleware");
+const { allowedOrigins, corsOptions, securityHeaders } = require("./middleware/security.middleware");
 const app = express();
+app.disable("x-powered-by");
+app.use(securityHeaders);
 
-app.use(cors({
-    origin: process.env.CORS_ORIGIN ||
-        "http://localhost:5173"
-}));
+app.use(cors(corsOptions(allowedOrigins(process.env.CORS_ORIGIN))));
 
 app.use(express.json({ limit: "2mb" }));
 
@@ -109,13 +110,14 @@ app.get("/api/health", async (req, res) => {
     } catch {
         res.status(503).json({
             success: false,
+            message: "Database unavailable",
             database: "disconnected"
         });
     }
 });
 
 // Temporary RBAC testing endpoints
-["citizen", "admin", "officer"].forEach(role => {
+if (process.env.NODE_ENV !== "production") ["citizen", "admin", "officer"].forEach(role => {
     app.get(
         `/api/${role}/access`,
         authenticateToken,
@@ -129,13 +131,7 @@ app.get("/api/health", async (req, res) => {
     );
 });
 
-app.use((error, req, res, next) => {
-    console.error(error.code || "Server error");
-
-    res.status(500).json({
-        success: false,
-        message: "Internal server error"
-    });
-});
+app.use(notFound);
+app.use(errorHandler);
 
 module.exports = app;

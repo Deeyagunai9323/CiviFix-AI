@@ -57,33 +57,34 @@ const createCitizen = async (data) => {
     return id;
 };
 
+// One dummy bcrypt comparison for nonexistent accounts, too. No real credential.
+let dummyHash;
 const loginUser = async (email, password) => {
     const user = await findUserByEmail(email);
-
-    if (!user || !user.active) return null;
-
-    const valid = await comparePassword(
-        password,
-        user.password_hash
-    );
-
-    if (!valid) return null;
-
-    const sessionId = randomUUID();
-
-    await db.execute(
-        `INSERT INTO auth_sessions
-         (id, user_id, expires_at)
-         VALUES (?, ?, DATE_ADD(
-             UTC_TIMESTAMP(), INTERVAL 24 HOUR
-         ))`,
-        [sessionId, user.id]
-    );
-
-    return {
-        token: generateToken(user, sessionId),
-        user: publicUser(user)
-    };
+    if (!user) {
+        dummyHash ||= hashPassword(randomUUID());
+        await comparePassword(password, await dummyHash);
+        return null;
+    }
+    const valid = await comparePassword(password, user.password_hash);
+    if (!valid || !user.active) return null;
+    const c = await db.getConnection();
+    try {
+        await c.beginTransaction();
+        const [locked] = await c.execute(`SELECT u.*, r.role_name AS role
+            FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? FOR UPDATE`, [user.id]);
+        const current = locked[0];
+        if (!current || !current.active || current.password_hash !== user.password_hash) {
+            await c.rollback(); return null;
+        }
+        const sessionId = randomUUID();
+        const token = generateToken(current, sessionId);
+        await c.execute(`INSERT INTO auth_sessions (id,user_id,expires_at)
+            VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 24 HOUR))`, [sessionId,current.id]);
+        await c.commit();
+        return { token, user: publicUser(current) };
+    } catch (e) { await c.rollback().catch(()=>{}); throw e; }
+    finally { c.release(); }
 };
 
 module.exports = {

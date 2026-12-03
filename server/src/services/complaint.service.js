@@ -3,7 +3,8 @@ const {randomUUID}=require('crypto');
 const {assess,band}=require('./priority.service');
 const {candidates}=require('./duplicate.service');
 const {notify}=require('./notification.service');
-function fail(status,message){throw Object.assign(new Error(message),{status});}
+const { AppError } = require('../middleware/error.middleware');
+function fail(status,message){throw new AppError(status,message);}
 function text(v,max){return typeof v==='string'&&v.trim().length>0&&v.trim().length<=max;}
 function draft(b){
  if(!b||!text(b.category,100)||!text(b.description,1500)||!text(b.address,250))fail(400,'Category, description and address are required');

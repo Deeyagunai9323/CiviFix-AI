@@ -8,7 +8,7 @@ const {
 
 const { isEmail } = require("validator");
 
-const register = async (req, res) => {
+const register = async (req, res, next) => {
     try {
         const {
             fullName,
@@ -18,7 +18,7 @@ const register = async (req, res) => {
             confirmPassword,
             address,
             avatar
-        } = req.body;
+        } = req.body || {};
 
         if (
             typeof fullName !== "string" ||
@@ -35,6 +35,12 @@ const register = async (req, res) => {
                 success: false,
                 message: "Enter valid registration details"
             });
+        }
+
+        if ((phone != null && (typeof phone !== "string" || (phone.trim() && !/^\+?[0-9 ()-]{7,20}$/.test(phone.trim())))) ||
+            (address != null && (typeof address !== "string" || address.length > 500)) ||
+            (avatar != null && avatar !== "")) {
+            return res.status(400).json({ success: false, message: "Invalid profile details; upload avatar after registration" });
         }
 
         if (password !== confirmPassword) {
@@ -63,7 +69,7 @@ const register = async (req, res) => {
             phone,
             password,
             address,
-            avatar
+            avatar: null
         });
 
         return res.status(201).json({
@@ -80,20 +86,18 @@ const register = async (req, res) => {
             });
         }
 
-        return res.status(500).json({
-            success: false,
-            message: "Registration failed"
-        });
+        return next(error);
     }
 };
 
-const login = async (req, res) => {
+const login = async (req, res, next) => {
     try {
-        const { email, password } = req.body;
+        const { email, password } = req.body || {};
 
         if (
             typeof email !== "string" ||
             typeof password !== "string" ||
+            email.length > 254 ||
             !email.trim() ||
             !password ||
             Buffer.byteLength(password) > 72
@@ -123,10 +127,7 @@ const login = async (req, res) => {
         });
 
     } catch (error) {
-        return res.status(500).json({
-            success: false,
-            message: "Login failed"
-        });
+        return next(error);
     }
 };
 
@@ -162,7 +163,7 @@ const changePassword = async (req, res, next) => {
         const {
             currentPassword,
             newPassword
-        } = req.body;
+        } = req.body || {};
 
         if (
             typeof currentPassword !== "string" ||
