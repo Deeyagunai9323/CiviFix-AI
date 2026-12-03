@@ -6,3 +6,6 @@ imagehash
 torch
 sentence-transformers
 transformers
+fastapi
+uvicorn
+python-multipart
