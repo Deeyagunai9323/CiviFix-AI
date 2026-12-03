@@ -1,15 +1,20 @@
 import json
 import imagehash
+
 from PIL import Image
 from pathlib import Path
 from image_analysis import analyze_issue
 
+
+# 1. Generate image hash
 
 def generate_image_hash(image_path):
 
     with Image.open(image_path) as image:
         return str(imagehash.phash(image))
 
+
+# 2. Compare two images
 
 def compare_images(image1, image2):
 
@@ -29,15 +34,27 @@ def compare_images(image1, image2):
     }
 
 
-def verify_complaint(description, image_path,
-                     previous_images=None):
+# 3. Verify complaint authenticity
 
-    analysis = analyze_issue(
-        description, image_path
-    )
+def verify_complaint(
+    description,
+    image_path,
+    previous_images=None,
+    analysis=None
+):
+
+    # Reuse existing Gemini analysis if available
+
+    if analysis is None:
+
+        analysis = analyze_issue(
+            description,
+            image_path
+        )
 
     evidence_status = analysis.get(
-        "evidence_status", "insufficient"
+        "evidence_status",
+        "insufficient"
     )
 
     reasons = []
@@ -45,29 +62,52 @@ def verify_complaint(description, image_path,
 
     current_hash = generate_image_hash(image_path)
 
+    # 4. Check image and description consistency
+
     if evidence_status == "mismatch":
+
         reasons.append(
             "Image does not match complaint"
         )
 
     elif evidence_status != "consistent":
+
         reasons.append(
             "Image evidence is insufficient or uncertain"
         )
 
-    if not analysis.get("issues"):
-        reasons.append("No civic issue detected")
+    issues = analysis.get("issues") or []
+
+    if not issues:
+
+        reasons.append(
+            "No civic issue detected"
+        )
 
     if any(
         issue.get("category") == "No visible civic issue"
-        for issue in analysis.get("issues", [])
+        for issue in issues
     ):
-        reasons.append("No visible civic issue")
+
+        reasons.append(
+            "No visible civic issue"
+        )
+
+    # 5. Check previously submitted images
 
     for old_image in previous_images or []:
 
+        if not Path(old_image).is_file():
+
+            reasons.append(
+                "Previous image unavailable for comparison"
+            )
+
+            continue
+
         comparison = compare_images(
-            image_path, old_image
+            image_path,
+            old_image
         )
 
         if comparison["possible_reused_image"]:
@@ -78,19 +118,29 @@ def verify_complaint(description, image_path,
                     comparison["hash_difference"]
             })
 
+    # 6. Check possible reused evidence
+
     if reused_images:
+
         reasons.append(
             "Similar photograph already exists"
         )
 
     if analysis.get("needs_manual_review", True):
-        reasons.append("AI recommends manual review")
+
+        reasons.append(
+            "AI recommends manual review"
+        )
+
+    # 7. Determine verification status
 
     status = (
         "Review required"
         if reasons
         else "Evidence consistent"
     )
+
+    # 8. Return structured result
 
     return {
         "verification_status": status,
@@ -103,6 +153,8 @@ def verify_complaint(description, image_path,
         "physical_incident_verified": False
     }
 
+
+# 9. Individual module testing
 
 if __name__ == "__main__":
 
@@ -123,11 +175,14 @@ if __name__ == "__main__":
     image_path = base_dir / image_path
 
     if not image_path.is_file():
+
         print("Image not found:", image_path)
-        exit()
+
+        raise SystemExit(1)
 
     previous_images = (
-        [base_dir / old_image] if old_image else []
+        [base_dir / old_image]
+        if old_image else []
     )
 
     result = verify_complaint(
