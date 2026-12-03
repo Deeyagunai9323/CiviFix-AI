@@ -152,4 +152,16 @@ async function calculatePriority(input) {
         return {...input,priorityScore:d.priorityScore,priority:d.priority,needsManualReview:missing,previewOnly:true,method:'Python severity formula'};
     } catch(e) { throw new AppError(503,'Priority service unavailable'); }
 }
-module.exports = { checkMedia, transcribe, extractVoice, analyzeImage, validateLocation, verifyEvidence, calculatePriority };
+async function clusterPreview(report, candidates) {
+    const key=process.env.AI_INTERNAL_KEY;
+    if (!key || key.length<32) throw new AppError(503,'AI service not configured');
+    try {
+        const response=await fetch('http://127.0.0.1:8000/v1/cluster-preview', {method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Internal-Key':key},body:JSON.stringify({report,candidates}),signal:AbortSignal.timeout(120000)});
+        if(response.status===429) throw new AppError(429,'Clustering busy; retry later');
+        if(!response.ok) throw new Error('AI unavailable');
+        const result=await response.json(), d=result.data;
+        if(result.success!==true || typeof d?.possibleDuplicate!=='boolean' || (d.possibleDuplicate ? !candidates.some(x=>x.ticket_id===d.matchingTicketId) : d.matchingTicketId!==null)) throw new Error('Invalid response');
+        return d;
+    } catch(e) { if(e instanceof AppError) throw e; throw new AppError(503,'Clustering service unavailable'); }
+}
+module.exports = { checkMedia, transcribe, extractVoice, analyzeImage, validateLocation, verifyEvidence, calculatePriority, clusterPreview };

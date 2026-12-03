@@ -64,7 +64,11 @@ app.use("/api", complaintRoutes);
 
 // Secure media upload and access
 app.use("/api/media", mediaRoutes);
-
+// Secure AI integration
+app.use(
+    "/api/citizen/ai",
+    require("./routes/ai.routes")
+);
 // Citizen complaint management
 app.use(
     "/api/citizen/complaints",

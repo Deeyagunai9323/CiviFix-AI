@@ -13,6 +13,9 @@ function normalize(error) {
     if (['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(e.code)) return [409, 'Concurrent change; retry request'];
     if (['ECONNREFUSED', 'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST', 'ER_CON_COUNT_ERROR'].includes(e.code)) return [503, 'Service temporarily unavailable'];
     const status = e.status || e.statusCode;
+    if (e instanceof AppError && status === 503) {
+    return [503, e.message];
+}
     if (Number.isInteger(status) && status >= 400 && status < 500) {
         return [status, e instanceof AppError ? e.message : (STATUS_CODES[status] || 'Request failed')];
     }
