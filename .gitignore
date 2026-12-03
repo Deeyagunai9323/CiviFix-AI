@@ -36,3 +36,22 @@ runs/
 confirmed.jpg
 validation.jpg
 pothole2.jpg
+# Project backup archives
+/ai-service.zip
+/server.zip
+
+# Python environments and cache
+.venv/
+.venv-1/
+venv/
+__pycache__/
+
+# Dependencies
+node_modules/
+
+# Environment secrets
+.env
+.env.local
+
+# Private uploaded files
+private-media/

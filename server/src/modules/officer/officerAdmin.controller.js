@@ -6,6 +6,8 @@ const {
     hashPassword
 } = require("../../config/security");
 
+
+// CREATE CENTRAL ADMIN
 const createAdmin = async (req, res, next) => {
     let connection;
 
@@ -17,6 +19,7 @@ const createAdmin = async (req, res, next) => {
             confirmPassword
         } = req.body;
 
+        // Validate Admin details
         if (
             typeof fullName !== "string" ||
             !fullName.trim() ||
@@ -41,11 +44,37 @@ const createAdmin = async (req, res, next) => {
         connection = await db.getConnection();
         await connection.beginTransaction();
 
+        // Prevent multiple active Central Admin accounts
+        const [activeAdmins] = await connection.execute(`
+            SELECT u.id
+            FROM users u
+            JOIN roles r ON r.id = u.role_id
+            WHERE r.role_name = 'admin'
+            AND u.active = 1
+            LIMIT 1
+        `);
+
+        if (activeAdmins.length) {
+            await connection.rollback();
+
+            return res.status(409).json({
+                success: false,
+                message: "A Central Admin account already exists."
+            });
+        }
+
+        // Create Admin account
         await connection.execute(
             `INSERT INTO users
-             (id, role_id, full_name, email,
-              password_hash, created_by,
-              must_change_password)
+             (
+                id,
+                role_id,
+                full_name,
+                email,
+                password_hash,
+                created_by,
+                must_change_password
+             )
              SELECT ?, id, ?, ?, ?, ?, TRUE
              FROM roles
              WHERE role_name = 'admin'`,
@@ -58,6 +87,7 @@ const createAdmin = async (req, res, next) => {
             ]
         );
 
+        // Record audit log
         await connection.execute(
             `INSERT INTO audit_logs
              (actor_id, action, target_type, target_id)
@@ -67,16 +97,29 @@ const createAdmin = async (req, res, next) => {
 
         await connection.commit();
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
-            message: "Admin created successfully",
+            message: "Central Admin created successfully",
             userId: id
         });
 
     } catch (error) {
-        if (connection) await connection.rollback();
+        if (connection) {
+            await connection.rollback();
+        }
 
         if (error.code === "ER_DUP_ENTRY") {
+
+            if (
+                String(error.message)
+                    .includes("uq_single_active_admin")
+            ) {
+                return res.status(409).json({
+                    success: false,
+                    message: "A Central Admin account already exists."
+                });
+            }
+
             return res.status(409).json({
                 success: false,
                 message: "Email already exists"
@@ -86,10 +129,14 @@ const createAdmin = async (req, res, next) => {
         next(error);
 
     } finally {
-        if (connection) connection.release();
+        if (connection) {
+            connection.release();
+        }
     }
 };
 
+
+// GET ALL ADMIN ACCOUNTS
 const getAdmins = async (req, res, next) => {
     try {
         const [admins] = await db.execute(
@@ -107,7 +154,7 @@ const getAdmins = async (req, res, next) => {
              ORDER BY u.created_at DESC`
         );
 
-        res.json({
+        return res.json({
             success: true,
             data: admins.map(admin => ({
                 ...admin,
@@ -120,6 +167,8 @@ const getAdmins = async (req, res, next) => {
     }
 };
 
+
+// ACTIVATE OR DEACTIVATE ADMIN
 const updateAdminStatus = async (req, res, next) => {
     let connection;
 
@@ -127,6 +176,7 @@ const updateAdminStatus = async (req, res, next) => {
         const { id } = req.params;
         const { active } = req.body;
 
+        // Validate status
         if (typeof active !== "boolean") {
             return res.status(400).json({
                 success: false,
@@ -137,8 +187,10 @@ const updateAdminStatus = async (req, res, next) => {
         connection = await db.getConnection();
         await connection.beginTransaction();
 
+        // Find and lock Admin account
         const [rows] = await connection.execute(
-            `SELECT u.id FROM users u
+            `SELECT u.id
+             FROM users u
              JOIN roles r ON u.role_id = r.id
              WHERE u.id = ?
              AND r.role_name = 'admin'
@@ -155,11 +207,88 @@ const updateAdminStatus = async (req, res, next) => {
             });
         }
 
+        // Prevent activating a second Central Admin
+        if (active === true) {
+
+            const [activeAdmins] = await connection.execute(
+                `SELECT u.id
+                 FROM users u
+                 JOIN roles r ON r.id = u.role_id
+                 WHERE r.role_name = 'admin'
+                 AND u.active = 1
+                 AND u.id <> ?
+                 LIMIT 1`,
+                [id]
+            );
+
+            if (activeAdmins.length) {
+                await connection.rollback();
+
+                return res.status(409).json({
+                    success: false,
+                    message:
+                        "Another Central Admin account is already active."
+                });
+            }
+        }
+
+        // Prevent deactivation while operational work
+        // is still assigned to this Admin
+        if (active === false) {
+
+            const [pendingComplaints] = await connection.execute(
+                `SELECT id
+                 FROM complaints
+                 WHERE admin_id = ?
+                 AND status NOT IN (
+                    'Resolved',
+                    'Closed',
+                    'Rejected'
+                 )
+                 LIMIT 1`,
+                [id]
+            );
+
+            const [activeAssignments] = await connection.execute(
+                `SELECT id
+                 FROM assignments
+                 WHERE admin_id = ?
+                 AND status IN ('Assigned', 'In progress')
+                 LIMIT 1`,
+                [id]
+            );
+
+            const [pendingReviews] = await connection.execute(
+                `SELECT id
+                 FROM reviews
+                 WHERE requested_by = ?
+                 AND decision = 'Pending'
+                 LIMIT 1`,
+                [id]
+            );
+
+            if (
+                pendingComplaints.length ||
+                activeAssignments.length ||
+                pendingReviews.length
+            ) {
+                await connection.rollback();
+
+                return res.status(409).json({
+                    success: false,
+                    message:
+                        "Cannot deactivate Admin with outstanding complaints, assignments or reviews."
+                });
+            }
+        }
+
+        // Update Admin account status
         await connection.execute(
             "UPDATE users SET active = ? WHERE id = ?",
             [active, id]
         );
 
+        // Revoke sessions when Admin is deactivated
         if (!active) {
             await connection.execute(
                 `UPDATE auth_sessions
@@ -170,6 +299,7 @@ const updateAdminStatus = async (req, res, next) => {
             );
         }
 
+        // Record audit log
         await connection.execute(
             `INSERT INTO audit_logs
              (actor_id, action, target_type, target_id)
@@ -185,21 +315,39 @@ const updateAdminStatus = async (req, res, next) => {
 
         await connection.commit();
 
-        res.json({
+        return res.json({
             success: true,
             message: active
-                ? "Admin reactivated"
-                : "Admin deactivated"
+                ? "Central Admin reactivated"
+                : "Central Admin deactivated"
         });
 
     } catch (error) {
-        if (connection) await connection.rollback();
+        if (connection) {
+            await connection.rollback();
+        }
+
+        if (
+            error.code === "ER_DUP_ENTRY" &&
+            String(error.message)
+                .includes("uq_single_active_admin")
+        ) {
+            return res.status(409).json({
+                success: false,
+                message:
+                    "Another Central Admin account is already active."
+            });
+        }
+
         next(error);
 
     } finally {
-        if (connection) connection.release();
+        if (connection) {
+            connection.release();
+        }
     }
 };
+
 
 module.exports = {
     createAdmin,

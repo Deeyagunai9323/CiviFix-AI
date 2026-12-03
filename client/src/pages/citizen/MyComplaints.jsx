@@ -1,6 +1,7 @@
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+
 import { useAuth } from '../../context/AuthContext';
 
 import {
@@ -15,54 +16,133 @@ import {
 
 import ComplaintCard from '../../components/citizen/ComplaintCard';
 
-export default function MyComplaints({ mode = 'all' }) {
+import AdminComplaints from '../admin/AdminComplaints.jsx';
+
+
+// ==================== STATUS AND PRIORITY ====================
+
+const STATUSES = [
+  'Submitted',
+  'Assigned',
+  'In progress',
+  'Awaiting approval',
+  'Returned',
+  'Resolved',
+  'Closed',
+  'Rejected'
+];
+
+const PRIORITIES = [
+  'Critical',
+  'High',
+  'Medium',
+  'Low'
+];
+
+const PRIORITY_RANK = {
+  Critical: 4,
+  High: 3,
+  Medium: 2,
+  Low: 1
+};
+
+
+// ==================== ROLE SELECTION ====================
+
+export default function MyComplaints(props) {
 
   const { user } = useAuth();
+
+  if (!user) return null;
+
+  // Admin backend integration
+  if (user.role === 'admin') {
+    return (
+      <AdminComplaints key={user.id} />
+    );
+  }
+
+  // Citizen and Officer complaints
+  return (
+    <ExistingMyComplaints
+      key={`${user.id}:${props.mode || 'all'}`}
+      {...props}
+      user={user}
+    />
+  );
+}
+
+
+// ==================== CITIZEN AND OFFICER ====================
+
+function ExistingMyComplaints({
+  mode = 'all',
+  user
+}) {
+
+  const isCitizen = user.role === 'citizen';
 
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
 
-  const [serverReports, setServerReports] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [complaints, setComplaints] = useState([]);
+  const [loading, setLoading] = useState(isCitizen);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
 
-  const isCitizen = user?.role === 'citizen';
 
-  // Retrieve actual Citizen complaints
+  // ==================== FETCH CITIZEN COMPLAINTS ====================
+
   useEffect(() => {
 
     if (!isCitizen) return;
 
     let active = true;
-
-    setLoading(true);
-    setError('');
+    let requestNumber = 0;
 
     async function loadComplaints() {
+
+      const currentRequest = ++requestNumber;
+
+      setLoading(true);
+      setError('');
 
       try {
 
         const data = await getMyComplaints();
 
         if (!Array.isArray(data)) {
-          throw new Error('Invalid complaint response.');
+          throw new Error('Invalid complaints response.');
         }
 
-        if (active) {
-          setServerReports(data);
+        if (
+          active &&
+          currentRequest === requestNumber
+        ) {
+          setComplaints(data);
         }
 
       } catch (e) {
 
-        if (active) {
-          setError(e.message || 'Unable to load complaints.');
+        if (
+          active &&
+          currentRequest === requestNumber
+        ) {
+          setComplaints([]);
+
+          setError(
+            e.message ||
+            'Unable to retrieve complaints.'
+          );
         }
 
       } finally {
 
-        if (active) {
+        if (
+          active &&
+          currentRequest === requestNumber
+        ) {
           setLoading(false);
         }
 
@@ -72,64 +152,126 @@ export default function MyComplaints({ mode = 'all' }) {
 
     loadComplaints();
 
+    window.addEventListener(
+      'focus',
+      loadComplaints
+    );
+
     return () => {
+
       active = false;
+
+      window.removeEventListener(
+        'focus',
+        loadComplaints
+      );
+
     };
 
-  }, [isCitizen, user?.id, reload]);
+  }, [isCitizen, user.id, reload]);
 
-  if (!user) return null;
 
-  // Citizen uses backend, other roles remain unchanged
+  // ==================== COMPLAINT DATA SOURCE ====================
+
   let reports = isCitizen
-    ? serverReports
+    ? complaints
     : visibleReports(user);
 
+
+  // Officer evidence approval
   if (mode === 'approvals') {
+
     reports = reports.filter(
       c => c.status === 'Awaiting approval'
     );
+
   }
 
+
+  // Officer escalated complaints
   if (mode === 'escalations') {
+
     reports = reports.filter(overdue);
+
   }
 
-  const priorities = {
-    Critical: 4,
-    High: 3,
-    Medium: 2,
-    Low: 1
-  };
 
-  const list = reports.filter(r => {
+  // ==================== SEARCH AND FILTERS ====================
 
-    const c = isCitizen
-      ? r
-      : effectiveReport(r);
+  const search = query.trim().toLowerCase();
 
-    return (
-      (!status || c.status === status) &&
-      (!priority || c.priority === priority) &&
-      `${c.category} ${c.address} ${c.description} ${c.id}`
-        .toLowerCase()
-        .includes(query.toLowerCase())
-    );
+  const list = reports
 
-  }).sort((a, b) =>
+    .filter(report => {
 
-    isCitizen
+      const c = isCitizen
+        ? report
+        : effectiveReport(report);
 
-      ? Date.parse(b.createdAt) -
-        Date.parse(a.createdAt)
+      const searchableText = `
+        ${c.category || ''}
+        ${c.address || ''}
+        ${c.description || ''}
+        ${c.id || ''}
+        ${c.department || ''}
+      `.toLowerCase();
 
-      : (priorities[b.priority] || 0) -
-        (priorities[a.priority] || 0)
+      return (
 
-  );
+        (!status || c.status === status) &&
+
+        (!priority || c.priority === priority) &&
+
+        searchableText.includes(search)
+
+      );
+
+    })
+
+    .sort((a, b) => {
+
+      if (isCitizen) {
+
+        return (
+          (Date.parse(b.createdAt) || 0) -
+          (Date.parse(a.createdAt) || 0)
+        );
+
+      }
+
+      return (
+
+        (PRIORITY_RANK[b.priority] || 0) -
+
+        (PRIORITY_RANK[a.priority] || 0)
+
+      );
+
+    });
+
+
+  // ==================== PAGE TITLE ====================
+
+  const title =
+
+    mode === 'approvals'
+      ? 'Review evidence'
+
+      : mode === 'escalations'
+        ? 'Escalated issues'
+
+        : isCitizen
+          ? 'My complaints'
+          : 'Manage complaints';
+
+
+  // ==================== USER INTERFACE ====================
 
   return (
+
     <>
+
+      {/* Page heading */}
 
       <div className="cf-page-heading">
 
@@ -137,88 +279,101 @@ export default function MyComplaints({ mode = 'all' }) {
           COMPLAINT WORKSPACE
         </span>
 
-        <h1>
-          {mode === 'approvals'
-            ? 'Review evidence'
-            : mode === 'escalations'
-              ? 'Escalated issues'
-              : isCitizen
-                ? 'My complaints'
-                : 'Manage complaints'}
-        </h1>
+        <h1>{title}</h1>
 
         <p>
-          Review reported issues and their current progress.
+          Review reported issues and their
+          current progress.
         </p>
 
         {isCitizen && (
+
           <Link
             className="cf-button"
             to="/citizen/report"
           >
             Report an issue
           </Link>
+
         )}
 
       </div>
 
+
+      {/* Search and filters */}
+
       <div className="cf-panel c2-filter cf-form">
 
         <label>
+
           Search
 
           <input
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e =>
+              setQuery(e.target.value)
+            }
             placeholder="Category, location or complaint ID"
           />
 
         </label>
 
+
         <label>
+
           Status
 
           <select
             value={status}
-            onChange={e => setStatus(e.target.value)}
+            onChange={e =>
+              setStatus(e.target.value)
+            }
           >
 
-            <option value="">All statuses</option>
+            <option value="">
+              All statuses
+            </option>
 
-            {[
-              'Submitted',
-              'Assigned',
-              'In progress',
-              'Awaiting approval',
-              'Returned',
-              'Resolved',
-              'Closed',
-              'Rejected'
-            ].map(s => (
-              <option key={s}>{s}</option>
+            {STATUSES.map(s => (
+
+              <option
+                key={s}
+                value={s}
+              >
+                {s}
+              </option>
+
             ))}
 
           </select>
 
         </label>
 
+
         <label>
+
           Priority
 
           <select
             value={priority}
-            onChange={e => setPriority(e.target.value)}
+            onChange={e =>
+              setPriority(e.target.value)
+            }
           >
 
-            <option value="">All priorities</option>
+            <option value="">
+              All priorities
+            </option>
 
-            {[
-              'Critical',
-              'High',
-              'Medium',
-              'Low'
-            ].map(p => (
-              <option key={p}>{p}</option>
+            {PRIORITIES.map(p => (
+
+              <option
+                key={p}
+                value={p}
+              >
+                {p}
+              </option>
+
             ))}
 
           </select>
@@ -227,23 +382,41 @@ export default function MyComplaints({ mode = 'all' }) {
 
       </div>
 
-      {isCitizen && loading ? (
+
+      {/* Loading state */}
+
+      {loading ? (
 
         <div className="cf-panel c2-empty">
-          <p>Loading your complaints...</p>
+
+          <h2>Loading complaints...</h2>
+
+          <p>
+            Retrieving complaint records.
+          </p>
+
         </div>
 
-      ) : isCitizen && error ? (
+      ) : error ? (
+
+        /* Error state */
 
         <div className="cf-panel c2-empty">
 
-          <p className="cf-error" role="alert">
+          <h2>Unable to load complaints</h2>
+
+          <p
+            className="cf-error"
+            role="alert"
+          >
             {error}
           </p>
 
           <button
             className="cf-button"
-            onClick={() => setReload(n => n + 1)}
+            onClick={() =>
+              setReload(n => n + 1)
+            }
           >
             Retry
           </button>
@@ -254,19 +427,24 @@ export default function MyComplaints({ mode = 'all' }) {
 
         <>
 
+          {/* Complaint count */}
+
           <p className="cf-muted">
             {list.length} complaint(s)
           </p>
+
+
+          {/* Complaint cards */}
 
           {list.length ? (
 
             <div className="c2-ticket-grid">
 
-              {list.map(r => (
+              {list.map(report => (
 
                 <ComplaintCard
-                  key={r.id}
-                  report={r}
+                  key={report.id}
+                  report={report}
                   role={user.role}
                 />
 
@@ -276,12 +454,15 @@ export default function MyComplaints({ mode = 'all' }) {
 
           ) : (
 
+            /* Empty state */
+
             <div className="cf-panel c2-empty">
 
               <h2>No matching complaints</h2>
 
               <p>
-                New reports or matching results will appear here.
+                New reports or matching results
+                will appear here.
               </p>
 
             </div>
@@ -293,5 +474,7 @@ export default function MyComplaints({ mode = 'all' }) {
       )}
 
     </>
+
   );
+
 }

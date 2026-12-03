@@ -1,4 +1,4 @@
-
+import { AdminComplaintDetails } from '../admin/AdminComplaints.jsx';
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -44,6 +44,10 @@ export default function ComplaintDetails() {
     return (
       <CitizenDetails key={`${user.id}:${id}`} />
     );
+  }
+
+  if (user.role === 'admin') {
+    return <AdminComplaintDetails key={`${user.id}:${id}`} />;
   }
 
   return <ExistingComplaintDetails />;

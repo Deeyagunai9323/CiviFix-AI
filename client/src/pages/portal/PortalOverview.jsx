@@ -26,18 +26,14 @@ import {
   visibleReports,
   effectiveReport,
   closed,
-  overdue,
-  allReports
+  overdue
 } from '../../services/complaintService.js';
 
 import {
   getCitizenDashboard
 } from '../../services/citizenService.js';
 
-import {
-  KEYS,
-  readList
-} from '../../services/storageService.js';
+import { getAdminDashboard, getAdminComplaints, getAdminWorkers, getAdminScopes } from '../../services/adminService.js';
 
 import StatusBadge from '../../components/common/StatusBadge';
 
@@ -107,7 +103,7 @@ function TicketPhoto({ complaint, role }) {
     setPhoto('');
 
     if (
-      role !== 'citizen' ||
+      !['citizen', 'admin'].includes(role) ||
       !complaint.photoId
     ) {
       return;
@@ -172,7 +168,7 @@ function TicketPhoto({ complaint, role }) {
 
   }, [complaint.photoId, role, user?.id]);
 
-  const image = role === 'citizen'
+  const image = ['citizen', 'admin'].includes(role)
     ? photo
     : complaint.photo;
 
@@ -585,6 +581,8 @@ export default function PortalOverview() {
 
   }
 
+  if (user.role === 'admin') return <AdminOverview key={user.id} user={user} />;
+
   return <ExistingPortalOverview />;
 
 }
@@ -950,7 +948,138 @@ function CitizenOverview({ user }) {
 }
 
 
-// ==================== ADMIN AND OFFICER DASHBOARDS ====================
+// ==================== ADMIN DASHBOARD (LIVE API) ====================
+function AdminOverview({ user }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    let sequence = 0;
+    async function load() {
+      const request = ++sequence;
+      setLoading(true);
+      setError('');
+      try {
+        const [dashboard, complaints, workers, scopes] = await Promise.all([
+          getAdminDashboard(), getAdminComplaints(), getAdminWorkers(), getAdminScopes()
+        ]);
+        const fields = ['total', 'pending', 'resolved', 'unassigned', 'critical'];
+        if (!dashboard || fields.some(k => dashboard[k] == null || !Number.isFinite(Number(dashboard[k])) || Number(dashboard[k]) < 0) ||
+          ![complaints, workers, scopes].every(Array.isArray)) {
+          throw new Error('Invalid Admin dashboard response.');
+        }
+        if (active && request === sequence) setData({ dashboard, complaints, workers, scopes });
+      } catch (e) {
+        if (active && request === sequence) {
+          setData(null);
+          setError(e.message || 'Unable to load dashboard.');
+        }
+      } finally {
+        if (active && request === sequence) setLoading(false);
+      }
+    }
+    load();
+    window.addEventListener('focus', load);
+    return () => { active = false; window.removeEventListener('focus', load); };
+  }, [user.id, reload]);
+
+  if (!data) return (
+    <div className="rt-dashboard rt-admin">
+      <Panel title={loading ? 'Loading dashboard...' : 'Unable to load dashboard'}>
+        <p role={error ? 'alert' : 'status'}>{error || 'Retrieving municipal records.'}</p>
+        {error && <button className="cf-button" onClick={() => setReload(n => n + 1)}>Retry</button>}
+      </Panel>
+    </div>
+  );
+
+  const { dashboard, complaints, workers, scopes } = data;
+  const activeStatuses = ['Submitted', 'Assigned', 'In progress', 'Awaiting approval', 'Returned'];
+  const queue = complaints.filter(c => activeStatuses.includes(c.status)).slice(0, 4);
+  const geotagged = complaints.filter(c => c.latitude != null && c.longitude != null && c.latitude !== '' && c.longitude !== '' && Number.isFinite(Number(c.latitude)) && Number.isFinite(Number(c.longitude))).length;
+  const activeKnown = workers.every(w => typeof w.active === 'boolean' || [0, 1, '0', '1'].includes(w.active));
+  const activeWorkers = activeKnown ? workers.filter(w => w.active === true || Number(w.active) === 1).length : 'Unavailable';
+  const first = user.fullName?.trim().split(/\s+/)[0] || 'there';
+
+  return (
+    <div className="rt-dashboard rt-admin">
+      <div className="rt-heading">
+        <div>
+          <span className="rt-eyebrow">MUNICIPAL OPERATIONS</span>
+          <h1>Operations overview</h1>
+          <p>Welcome, {first}. Manage civic work and field assignments.</p>
+          <p>{scopes.length ? scopes.map(s => `${s.department} — ${s.ward}`).join(' · ') : 'No active department and ward permissions.'}</p>
+        </div>
+        <span className="rt-date">{new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+      </div>
+      {loading && <p className="rt-note" role="status">Refreshing dashboard...</p>}
+      <Stats items={[
+        ['Total complaints', dashboard.total, ClipboardList, 'primary'],
+        ['Open complaints', dashboard.pending, Clock3, 'amber'],
+        ['Resolved', dashboard.resolved, CheckCircle2, 'green'],
+        ['Unassigned', dashboard.unassigned, AlertTriangle, 'red']
+      ]} />
+      <div className="rt-main-grid">
+        <Panel title="Priority complaint queue" description="Open work tickets, highest priority first." link="/admin/complaints">
+          <Tickets items={queue} role="admin" />
+          {Number(dashboard.total) > complaints.length && <p className="rt-note">Queue based on the returned complaint records.</p>}
+        </Panel>
+        <Panel title="Operations snapshot">
+          <div className="rt-summary">
+            <span><Users size={21} /><span>Active workers</span><strong>{activeWorkers}</strong></span>
+            <span><Layers size={21} /><span>Master tickets with linked reports</span><strong>—</strong></span>
+            <span><MapPin size={21} /><span>Geotagged returned tickets</span><strong>{geotagged}</strong></span>
+          </div>
+          <p className="rt-note">Linked report totals are not supplied by this API.</p>
+          <Link className="rt-primary" to="/admin/map">Open issue map <ArrowRight size={17} /></Link>
+        </Panel>
+      </div>
+      <div className="rt-three">
+        <Panel title="Worker assignments" link="/admin/workers">
+          <div className="rt-summary">
+            <span><span>Workers returned</span><strong>{workers.length}</strong></span>
+            <span><span>With open work</span><strong>{workers.length === 0 ? 0 : '—'}</strong></span>
+            <span><span>Without open work</span><strong>{workers.length === 0 ? 0 : '—'}</strong></span>
+          </div>
+          <p className="rt-note">Assignment counts will be connected during worker integration.</p>
+        </Panel>
+        <Panel title="Complaint activity" description="Submission activity in returned records.">
+          <AdminSubmissionTrend reports={complaints} />
+        </Panel>
+        <Panel title="Quick actions">
+          <Actions role="admin" items={[
+            ['complaints', 'Manage complaints', 'Review and assign work', ClipboardList],
+            ['workers', 'Workers', 'Manage field workforce', Users]
+          ]} />
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function AdminSubmissionTrend({ reports }) {
+  const days = Array.from({length: 7}, (_, i) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - 6 + i);
+    const end = new Date(date);
+    end.setDate(end.getDate() + 1);
+    return { label: date.toLocaleDateString(undefined, {weekday:'short'}), count: reports.filter(c => Date.parse(c.createdAt) >= +date && Date.parse(c.createdAt) < +end).length };
+  });
+  const max = Math.max(1, ...days.map(d => d.count));
+  return <>
+    <div className="rt-chart-key"><span><i />Submitted</span></div>
+    <div className="rt-chart">{days.map((d, i) => <div key={i} className="rt-chart-day">
+      <div className="rt-chart-bars"><span style={{height: `${d.count / max * 100}%`}} title={`${d.count} submitted`} aria-label={`${d.label}: ${d.count} submitted`} /></div>
+      <small>{d.label}</small><small>{d.count}</small>
+    </div>)}</div>
+    <p className="rt-note">Last 7 days · up to 200 returned tickets. Resolution dates are not supplied.</p>
+  </>;
+}
+
+// ==================== OFFICER DASHBOARD ====================
 // Existing implementation retained.
 
 function ExistingPortalOverview() {
@@ -992,42 +1121,11 @@ function ExistingPortalOverview() {
 
   const done = reports.filter(closed);
 
-  const open = reports.filter(c => !closed(c));
-
   const late = reports.filter(overdue);
 
   const pending = reports.filter(
     c => c.status === 'Awaiting approval'
   );
-
-
-  const queue = [...open]
-
-    .sort((a, b) =>
-
-      ({
-        Critical: 4,
-        High: 3,
-        Medium: 2,
-        Low: 1
-      }[b.priority] || 0)
-
-      -
-
-      ({
-        Critical: 4,
-        High: 3,
-        Medium: 2,
-        Low: 1
-      }[a.priority] || 0)
-
-      ||
-
-      (b.score || 0) - (a.score || 0)
-
-    )
-
-    .slice(0, 4);
 
 
   const first =
@@ -1046,7 +1144,7 @@ function ExistingPortalOverview() {
 
     [
       'Open complaints',
-      open.length,
+      reports.filter(c => !closed(c)).length,
       Clock3,
       'amber'
     ],
@@ -1111,200 +1209,6 @@ function ExistingPortalOverview() {
     </div>
 
   );
-
-
-  // ==================== ADMIN DASHBOARD ====================
-
-  if (role === 'admin') {
-
-    const workers = readList(KEYS.workers)
-      .filter(w => w.active);
-
-    const assigned = workers.filter(
-      w => open.some(c => c.workerId === w.id)
-    );
-
-    const clusters = reports.filter(
-      c => allReports().some(
-        r => r.masterId === c.id
-      )
-    );
-
-    return (
-
-      <div className="rt-dashboard rt-admin">
-
-        {header}
-
-        <Stats
-          items={[
-
-            ...stats,
-
-            [
-              'Overdue',
-              late.length,
-              AlertTriangle,
-              'red'
-            ]
-
-          ]}
-        />
-
-
-        <div className="rt-main-grid">
-
-          <Panel
-            title="Priority complaint queue"
-            description="Open work tickets, highest priority first."
-            link="/admin/complaints"
-          >
-
-            <Tickets
-              items={queue}
-              role={role}
-            />
-
-          </Panel>
-
-
-          <Panel title="Operations snapshot">
-
-            <div className="rt-summary">
-
-              <span>
-
-                <Users size={21} />
-
-                <span>Active workers</span>
-
-                <strong>{workers.length}</strong>
-
-              </span>
-
-
-              <span>
-
-                <Layers size={21} />
-
-                <span>
-                  Master tickets with linked reports
-                </span>
-
-                <strong>{clusters.length}</strong>
-
-              </span>
-
-
-              <span>
-
-                <MapPin size={21} />
-
-                <span>
-                  Geotagged work tickets
-                </span>
-
-                <strong>
-
-                  {reports.filter(c =>
-                    Number.isFinite(c.coords?.lat) &&
-                    Number.isFinite(c.coords?.lng)
-                  ).length}
-
-                </strong>
-
-              </span>
-
-            </div>
-
-
-            <Link
-              className="rt-primary"
-              to="/admin/map"
-            >
-
-              Open issue map
-
-              <ArrowRight size={17} />
-
-            </Link>
-
-          </Panel>
-
-        </div>
-
-
-        <div className="rt-three">
-
-          <Panel
-            title="Worker assignments"
-            link="/admin/workers"
-          >
-
-            <div className="rt-summary">
-
-              <span>
-
-                <span>With open work</span>
-
-                <strong>{assigned.length}</strong>
-
-              </span>
-
-              <span>
-
-                <span>Without open work</span>
-
-                <strong>
-                  {workers.length - assigned.length}
-                </strong>
-
-              </span>
-
-            </div>
-
-          </Panel>
-
-
-          <Panel title="Complaint activity">
-
-            <Trend reports={reports} />
-
-          </Panel>
-
-
-          <Panel title="Quick actions">
-
-            <Actions
-              role={role}
-              items={[
-
-                [
-                  'complaints',
-                  'Manage complaints',
-                  'Review and assign work',
-                  ClipboardList
-                ],
-
-                [
-                  'workers',
-                  'Workers',
-                  'Manage field workforce',
-                  Users
-                ]
-
-              ]}
-            />
-
-          </Panel>
-
-        </div>
-
-      </div>
-
-    );
-
-  }
 
 
   // ==================== OFFICER DASHBOARD ====================

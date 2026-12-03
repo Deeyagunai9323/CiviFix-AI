@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
+
 import Footer from "../components/common/Footer";
 import BackNav from "../components/common/BackNav";
 import Avatar from "../components/common/Avatar";
@@ -42,6 +43,10 @@ import {
 import {
   getCitizenNotifications
 } from "../services/citizenService.js";
+
+import {
+  getAdminNotifications
+} from "../services/adminService.js";
 
 import "../styles/role-themes.css";
 
@@ -95,13 +100,21 @@ export default function PortalLayout() {
   const location = useLocation();
 
   const [open, setOpen] = useState(false);
+
   const [, refresh] = useState(0);
 
-  const [citizenUnread, setCitizenUnread] = useState(0);
+  const [backendUnread, setBackendUnread] = useState({
+    userId: null,
+    role: null,
+    count: 0
+  });
+
+  const userId = user?.id;
+  const userRole = user?.role;
 
 
   // ==================== LOCAL STORAGE SYNC ====================
-  // Preserve existing Admin and Officer functionality
+  // Preserved for existing Officer functionality.
 
   useEffect(() => {
 
@@ -114,7 +127,9 @@ export default function PortalLayout() {
         key === "civifix_complaints" ||
         key === "civifix_notifications"
       ) {
+
         refresh(n => n + 1);
+
       }
 
     };
@@ -128,7 +143,10 @@ export default function PortalLayout() {
 
     return () => {
 
-      window.removeEventListener("storage", sync);
+      window.removeEventListener(
+        "storage",
+        sync
+      );
 
       window.removeEventListener(
         "civifix:storage",
@@ -140,23 +158,24 @@ export default function PortalLayout() {
   }, []);
 
 
-  // ==================== CITIZEN NOTIFICATIONS ====================
+  // ==================== BACKEND NOTIFICATIONS ====================
+  // Citizen and Admin notification integration.
 
   useEffect(() => {
 
-    setCitizenUnread(0);
+    if (
+      !userId ||
+      !["citizen", "admin"].includes(userRole)
+    ) {
 
-  }, [user?.id, user?.role]);
-
-
-  useEffect(() => {
-
-    if (!user || user.role !== "citizen") {
       return;
+
     }
 
     let active = true;
+
     let requestNumber = 0;
+
 
     async function refreshNotifications() {
 
@@ -164,27 +183,51 @@ export default function PortalLayout() {
 
       try {
 
-        const data = await getCitizenNotifications();
+        // Retrieve notifications according to user role.
+
+        const data = userRole === "admin"
+
+          ? await getAdminNotifications()
+
+          : await getCitizenNotifications();
+
+
+        // Validate backend response.
 
         if (!Array.isArray(data)) {
+
           throw new Error(
             "Invalid notification response"
           );
+
         }
 
-        if (active && request === requestNumber) {
+
+        // Update unread notification count.
+
+        if (
+          active &&
+          request === requestNumber
+        ) {
 
           const count = data.filter(
             item => !item.isRead
           ).length;
 
-          setCitizenUnread(count);
+          setBackendUnread({
+            userId,
+            role: userRole,
+            count
+          });
 
         }
 
       } catch (error) {
 
-        if (active && request === requestNumber) {
+        if (
+          active &&
+          request === requestNumber
+        ) {
 
           console.error(
             "Unable to retrieve notification count:",
@@ -198,13 +241,13 @@ export default function PortalLayout() {
     }
 
 
-    // Fetch unread notifications immediately
+    // Fetch notifications immediately.
 
     refreshNotifications();
 
 
-    // Refresh after submitting complaints
-    // or marking notifications as read
+    // Refresh after complaint actions
+    // or marking notifications as read.
 
     window.addEventListener(
       "civifix:notifications",
@@ -212,7 +255,7 @@ export default function PortalLayout() {
     );
 
 
-    // Refresh when returning to browser
+    // Refresh when returning to the browser.
 
     window.addEventListener(
       "focus",
@@ -220,7 +263,7 @@ export default function PortalLayout() {
     );
 
 
-    // Periodic notification refresh
+    // Automatically refresh every 30 seconds.
 
     const interval = setInterval(
       refreshNotifications,
@@ -228,7 +271,8 @@ export default function PortalLayout() {
     );
 
 
-    // Cleanup
+    // Cleanup when leaving the page
+    // or switching accounts.
 
     return () => {
 
@@ -249,8 +293,8 @@ export default function PortalLayout() {
     };
 
   }, [
-    user?.id,
-    user?.role,
+    userId,
+    userRole,
     location.pathname
   ]);
 
@@ -271,7 +315,9 @@ export default function PortalLayout() {
     const close = e => {
 
       if (e.key === "Escape") {
+
         setOpen(false);
+
       }
 
     };
@@ -299,13 +345,22 @@ export default function PortalLayout() {
 
   const role = user.role;
 
+  if (!portalMenus[role]) return null;
 
-  // Citizen uses backend notifications.
-  // Admin and Officer keep their existing functionality.
 
-  const unread = role === "citizen"
+  // Citizen and Admin use backend notifications.
+  // Officer retains existing localStorage functionality.
 
-    ? citizenUnread
+  const unread = ["citizen", "admin"].includes(role)
+
+    ? (
+        backendUnread.userId === user.id &&
+        backendUnread.role === role
+
+          ? backendUnread.count
+
+          : 0
+      )
 
     : notificationsFor(user).filter(
         n => !readNotifications(user).includes(n.id)
@@ -317,14 +372,21 @@ export default function PortalLayout() {
 
 
   const current = portalMenus[role].find(
+
     ([path]) =>
+
       location.pathname.endsWith(`/${path}`)
+
   )?.[1] ??
 
     (
+
       location.pathname.includes("/complaints/")
+
         ? "Complaint details"
+
         : "Workspace"
+
     );
 
 
@@ -346,38 +408,56 @@ export default function PortalLayout() {
   return (
 
     <div
+
       className="cf-portal"
+
       data-role={role}
+
     >
+
 
       {/* Mobile sidebar overlay */}
 
       {open && (
 
         <button
+
           type="button"
+
           className="cf-overlay"
+
           aria-label="Close sidebar"
+
           onClick={() => setOpen(false)}
+
         />
 
       )}
 
 
-      {/* Sidebar */}
+      {/* ==================== SIDEBAR ==================== */}
 
       <aside
+
         id="cf-sidebar"
+
         className={`cf-sidebar ${
           open ? "is-open" : ""
         }`}
+
       >
+
+
+        {/* Sidebar branding */}
 
         <div className="cf-sidebar-brand">
 
           <Link
+
             className="cf-brand"
+
             to="/"
+
           >
 
             <ShieldCheck size={28} />
@@ -386,10 +466,15 @@ export default function PortalLayout() {
 
           </Link>
 
+
           <button
+
             className="cf-icon-button cf-sidebar-close"
+
             aria-label="Close sidebar"
+
             onClick={() => setOpen(false)}
+
           >
 
             <X />
@@ -428,7 +513,7 @@ export default function PortalLayout() {
         </div>
 
 
-        {/* Navigation */}
+        {/* Navigation heading */}
 
         <span className="cf-nav-label">
 
@@ -436,23 +521,35 @@ export default function PortalLayout() {
 
         </span>
 
+
+        {/* Role-based sidebar navigation */}
+
         <nav aria-label={`${label} navigation`}>
 
           {portalMenus[role].map(
+
             ([path, title, Icon]) => (
 
               <NavLink
+
                 key={path}
+
                 to={`/${role}/${path}`}
+
                 onClick={() => setOpen(false)}
+
                 className={({ isActive }) =>
+
                   `cf-side-link ${
                     isActive ? "active" : ""
                   }`
+
                 }
+
               >
 
                 <Icon size={19} />
+
 
                 {path === "dashboard" &&
                 role === "officer"
@@ -467,7 +564,7 @@ export default function PortalLayout() {
                     : title}
 
 
-                {/* Sidebar notification count */}
+                {/* Sidebar unread notification count */}
 
                 {path === "notifications" &&
                   unread > 0 && (
@@ -475,7 +572,9 @@ export default function PortalLayout() {
                     <span className="rt-nav-count">
 
                       {unread > 99
+
                         ? "99+"
+
                         : unread}
 
                     </span>
@@ -485,16 +584,20 @@ export default function PortalLayout() {
               </NavLink>
 
             )
+
           )}
 
         </nav>
 
 
-        {/* Logout button */}
+        {/* Sign out button */}
 
         <button
+
           className="cf-side-link cf-logout"
+
           onClick={signOut}
+
         >
 
           <LogOut size={19} />
@@ -506,27 +609,40 @@ export default function PortalLayout() {
       </aside>
 
 
-      {/* Main portal */}
+      {/* ==================== MAIN PORTAL ==================== */}
 
       <div className="cf-portal-main">
 
-        {/* Header */}
+
+        {/* ==================== HEADER ==================== */}
 
         <header className="cf-topbar">
 
           <div className="cf-topbar-title">
 
+
+            {/* Mobile sidebar toggle */}
+
             <button
+
               className="cf-icon-button cf-sidebar-toggle"
+
               aria-label="Open sidebar"
+
               aria-controls="cf-sidebar"
+
               aria-expanded={open}
+
               onClick={() => setOpen(!open)}
+
             >
 
               <Menu />
 
             </button>
+
+
+            {/* Portal title */}
 
             <div>
 
@@ -547,20 +663,30 @@ export default function PortalLayout() {
             {/* Notification bell */}
 
             <Link
+
               className="cf-icon-button"
+
               to={`/${role}/notifications`}
+
               aria-label={`Notifications (${unread} unread)`}
+
               style={{ position: "relative" }}
+
             >
 
               <Bell size={21} />
+
+
+              {/* Unread notification badge */}
 
               {unread > 0 && (
 
                 <span className="c2-unread-count">
 
                   {unread > 99
+
                     ? "99+"
+
                     : unread}
 
                 </span>
@@ -573,9 +699,13 @@ export default function PortalLayout() {
             {/* Profile avatar */}
 
             <Link
+
               className="cf-avatar-link"
+
               to={`/${role}/profile`}
+
               aria-label="My profile"
+
             >
 
               <Avatar user={user} />
@@ -587,23 +717,35 @@ export default function PortalLayout() {
         </header>
 
 
-        {/* Page content */}
+        {/* ==================== PAGE CONTENT ==================== */}
 
         <main className="cf-portal-content">
+
+
+          {/* Back navigation on internal pages */}
 
           {location.pathname !==
             `/${role}/dashboard` && (
 
               <BackNav
+
                 fallback={`/${role}/dashboard`}
+
                 section={current}
+
               />
 
             )}
 
+
+          {/* Render current portal page */}
+
           <div
+
             className="cf-portal-page cf-page-enter"
+
             key={location.key}
+
           >
 
             <Outlet />
@@ -613,7 +755,7 @@ export default function PortalLayout() {
         </main>
 
 
-        {/* Footer */}
+        {/* ==================== FOOTER ==================== */}
 
         <Footer compact />
 
