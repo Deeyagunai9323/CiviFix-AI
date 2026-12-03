@@ -54,7 +54,37 @@ async function submit(user,b){let d=draft(b);let a=assess(d);let snapshot=null;
  if(master&&assessment){await clustering.updateMaster(conn,master,d.category);await history(conn,master.id,user,master.status,master.status,'An additional citizen report was linked.');}
  else if(master&&!master.override_reason&&!String(master.analysis_method).startsWith('Provisional AI formula')&&!String(master.analysis_method).includes('AI review required')){const [[n]]=await conn.execute('SELECT COUNT(DISTINCT citizen_id) AS n FROM complaints WHERE id=? OR master_id=?',[master.id,master.id]);const base=Math.max(master.base_score??master.priority_score??0,a.score);const score=Math.min(100,base+Math.min(10,Math.floor(Math.log2(Number(n.n))*2)));const p=master.override_reason?master.priority:band(score);await conn.execute('UPDATE complaints SET base_score=?,priority_score=?,priority=? WHERE id=?',[base,score,p,master.id]);await history(conn,master.id,user,master.status,master.status,'An additional citizen report was linked.');}
  if(assessment)await require('./assessmentSubmission.service').consumeAssessment(conn,user,assessment.id,id);
- await notify(conn,user,id,'Complaint submitted','Your civic report has been received.','SUBMITTED');await conn.commit();
+ await notify(
+    conn,
+    user,
+    id,
+    'Complaint submitted',
+    'Your civic report has been received.',
+    'SUBMITTED'
+);
+
+// Notify the active Central Admin
+if (!master) {
+    const [admins] = await conn.execute(
+        `SELECT id
+         FROM users
+         WHERE role_id = 2
+         AND active = 1`
+    );
+
+    for (const admin of admins) {
+        await notify(
+            conn,
+            admin.id,
+            id,
+            'New civic complaint',
+            `A new ${d.category} complaint has been submitted.`,
+            'SUBMITTED'
+        );
+    }
+}
+
+await conn.commit();
  }catch(e){await conn.rollback();throw e;}finally{conn.release();}return get(user,id);}
 const select=`SELECT c.id,c.citizen_id AS citizenId,c.master_id AS masterId,c.description,c.address,c.latitude,c.longitude,c.photo_id AS photoId,c.audio_id AS audioId,c.source,c.language,c.impact,c.hazard,c.location_impact AS locationImpact,c.created_at AS createdAt,cat.name AS category,d.name AS department,COALESCE(m.status,c.status) AS status,COALESCE(m.priority,c.priority) AS priority,COALESCE(m.priority_score,c.priority_score) AS score,COALESCE(m.severity,c.severity) AS severity,CASE WHEN m.id IS NULL THEN c.resolved_at ELSE m.resolved_at END AS resolvedAt,c.analysis_method AS method,c.analysis_reasons AS reasons FROM complaints c JOIN complaint_categories cat ON cat.id=c.category_id JOIN departments d ON d.id=c.department_id LEFT JOIN complaints m ON m.id=c.master_id`;
 function shape(x){const {latitude,longitude,...r}=x;return {...r,score:r.score==null?null:Number(r.score),hazard:!!r.hazard,coords:latitude===null?null:{lat:Number(latitude),lng:Number(longitude)},photo:r.photoId?`/api/media/${r.photoId}`:null};}
