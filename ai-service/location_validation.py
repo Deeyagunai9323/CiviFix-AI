@@ -1,12 +1,17 @@
+import re
 import math
 import json
 import requests
 
 
+# 1. Validate GPS coordinates
+
 def valid_coordinates(lat, lon):
 
     return -90 <= lat <= 90 and -180 <= lon <= 180
 
+
+# 2. Calculate distance between two locations
 
 def distance_metres(lat1, lon1, lat2, lon2):
 
@@ -36,12 +41,27 @@ def distance_metres(lat1, lon1, lat2, lon2):
     )
 
 
+# 3. Normalize location names
+
+def normalize_location(text):
+
+    return re.sub(
+        r"[\W_]+",
+        " ",
+        text.casefold()
+    ).strip()
+
+
+# 4. Validate reported location
+
 def validate_location(lat, lon, reported_area=""):
 
     if not valid_coordinates(lat, lon):
+
         return {
             "location_status": "Invalid coordinates",
-            "needs_manual_review": True
+            "needs_manual_review": True,
+            "physical_incident_verified": False
         }
 
     url = "https://nominatim.openstreetmap.org/reverse"
@@ -75,19 +95,29 @@ def validate_location(lat, lon, reported_area=""):
 
         return {
             "location_status": "Location service unavailable",
-            "needs_manual_review": True
+            "needs_manual_review": True,
+            "physical_incident_verified": False
         }
 
-    address = data.get("display_name", "")
+    # 5. Extract mapped address
+
+    address = data.get("display_name") or ""
 
     area_match = None
 
-    if address and reported_area.strip():
+    # 6. Compare normalized location names
+
+    normalized_area = normalize_location(reported_area)
+    normalized_address = normalize_location(address)
+
+    if normalized_address and normalized_area:
 
         area_match = (
-            reported_area.strip().casefold()
-            in address.casefold()
+            f" {normalized_area} "
+            in f" {normalized_address} "
         )
+
+    # 7. Return location validation result
 
     return {
         "latitude": lat,
@@ -95,22 +125,29 @@ def validate_location(lat, lon, reported_area=""):
         "mapped_address": address,
         "reported_area": reported_area,
         "area_match": area_match,
+
         "location_status": (
             "Mapped address found"
             if address
             else "Address not found"
         ),
+
         "needs_manual_review": (
             not address or area_match is not True
         ),
+
         "physical_incident_verified": False
     }
 
 
+# 8. Individual module testing
+
 if __name__ == "__main__":
 
     lat = float(input("Enter latitude: "))
+
     lon = float(input("Enter longitude: "))
+
     area = input("Enter reported area: ").strip()
 
     result = validate_location(lat, lon, area)
