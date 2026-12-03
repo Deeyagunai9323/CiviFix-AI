@@ -57,7 +57,7 @@ CREATE TABLE `assignments` (
   `instructions` text,
   `status` enum('Assigned','In progress','Completed','Cancelled') NOT NULL DEFAULT 'Assigned',
   `assigned_at` datetime DEFAULT CURRENT_TIMESTAMP,
-  `due_at` datetime NOT NULL,
+  `due_at` datetime DEFAULT NULL,
   `started_at` datetime DEFAULT NULL,
   `completed_at` datetime DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
