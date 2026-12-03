@@ -1,0 +1,11 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {provisionalScore,lockCandidate,findCandidate,updateMaster}=require('../src/services/aiClusterSubmission.service');
+const row={image_result:{category:'Pothole',issues:[{damageLevel:7,safetyRisk:8,severity:'High'}]},location_result:{locationStatus:'matched'},authenticity_result:{evidenceStatus:'consistent'}};
+test('one citizen baseline',()=>assert.equal(provisionalScore(row,'Pothole',1).score,62.33));
+test('frequency capped',()=>assert.equal(provisionalScore(row,'Pothole',100).score,72));
+test('mismatch remains provisional fallback',()=>assert.equal(provisionalScore({...row,location_result:{locationStatus:'mismatch'}},'Pothole',1),null));
+test('override skips all updates',async()=>assert.equal(await updateMaster({execute:()=>{throw Error('unexpected query')}},{override_reason:'Officer decision'},'Pothole'),false));
+const snapshot={ticket_id:'A',description:'hole',lat:18,lon:73};
+test('reject resolved master',async()=>assert.rejects(lockCandidate({execute:async()=>[[{id:'A',status:'Resolved'}]]},snapshot,1),{status:409}));
+test('reject changed coordinates',async()=>assert.rejects(lockCandidate({execute:async()=>[[{id:'A',status:'Submitted',category_id:1,description:'hole',latitude:19,longitude:73}]]},snapshot,1),{status:409}));
+test('valid snapshot',async()=>assert.equal((await lockCandidate({execute:async()=>[[{id:'A',status:'Submitted',category_id:1,description:'hole',latitude:18,longitude:73}]]},snapshot,1)).id,'A'));
